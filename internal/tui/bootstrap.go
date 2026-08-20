@@ -54,7 +54,6 @@ func bootStepCmd(plan *bootstrap.Plan, step int) tea.Cmd {
 }
 
 func (m Model) handleBootLogMsg(msg bootLogMsg) (tea.Model, tea.Cmd) {
-	m.touch()
 	m.bootLog = append(m.bootLog, msg.lines...)
 	if msg.err != nil {
 		m.bootErr = msg.err

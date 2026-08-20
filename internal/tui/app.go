@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -124,10 +123,6 @@ type Model struct {
 	msgBody  string
 	msgBack  screen
 
-	lastActivity time.Time
-	idleTimeout  time.Duration
-	idleTimedOut bool
-
 	quit bool
 }
 
@@ -167,11 +162,9 @@ var bondModes = []string{
 
 func New(cfgPath string) Model {
 	m := Model{
-		cfgPath:     cfgPath,
-		screen:      screenMenu,
-		idleTimeout: idleTimeoutFromEnv(),
+		cfgPath: cfgPath,
+		screen:  screenMenu,
 	}
-	m.touch()
 	m.reload()
 	return m
 }
@@ -201,26 +194,11 @@ func (m *Model) reload() {
 }
 
 func (m Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{textinput.Blink}
-	if m.idleTimeout > 0 {
-		cmds = append(cmds, tickIdle())
-	}
-	return tea.Batch(cmds...)
+	return textinput.Blink
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case idleTickMsg:
-		// Keep alive during long one-shot apt/SSH steps.
-		if m.screen == screenBootLog && !m.bootDone {
-			m.touch()
-			return m, tickIdle()
-		}
-		if m.idleTimeout > 0 && time.Since(m.lastActivity) >= m.idleTimeout {
-			m.idleTimedOut = true
-			return m, tea.Quit
-		}
-		return m, tickIdle()
 	case bootLogMsg:
 		return m.handleBootLogMsg(msg)
 	case tea.WindowSizeMsg:
@@ -228,7 +206,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		return m, nil
 	case tea.KeyMsg:
-		m.touch()
 		if m.quit {
 			return m, tea.Quit
 		}
@@ -322,19 +299,7 @@ func (m Model) viewFooter() string {
 	h := hints[m.screen]
 	path := subtleStyle.Render(m.cfgPath)
 	devHint := subtleStyle.Render(fmt.Sprintf("%d system interfaces", len(m.devices)))
-	idleHint := ""
-	if m.idleTimeout > 0 {
-		left := int(m.idleRemaining().Seconds() + 0.999)
-		if left < 0 {
-			left = 0
-		}
-		if left <= 10 {
-			idleHint = "  " + errorStyle.Render(fmt.Sprintf("idle exit in %ds", left))
-		} else {
-			idleHint = "  " + subtleStyle.Render(fmt.Sprintf("idle %ds", left))
-		}
-	}
-	return footerStyle.Render(h) + "\n" + path + "  " + devHint + idleHint
+	return footerStyle.Render(h) + "\n" + path + "  " + devHint
 }
 
 func (m Model) updateMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
