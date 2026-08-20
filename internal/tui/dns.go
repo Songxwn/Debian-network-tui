@@ -20,7 +20,7 @@ const (
 	dnsFieldCount
 )
 
-func (m *Model) startDNSForm() {
+func (m *Model) startDNSForm() tea.Cmd {
 	path := resolvconf.DefaultPath
 	if v := os.Getenv("RESOLV_CONF"); v != "" {
 		path = v
@@ -61,8 +61,9 @@ func (m *Model) startDNSForm() {
 		m.dnsInputs[i] = ti
 	}
 	m.dnsFocus = dnsNS1
-	m.syncDNSFocus()
+	cmd := m.syncDNSFocus()
 	m.screen = screenDNS
+	return cmd
 }
 
 func (m *Model) beginApplyDNSFromFile() {
@@ -94,14 +95,16 @@ func (m *Model) beginApplyDNSFromFile() {
 	m.screen = screenConfirm
 }
 
-func (m *Model) syncDNSFocus() {
+func (m *Model) syncDNSFocus() tea.Cmd {
+	var cmd tea.Cmd
 	for i := range m.dnsInputs {
 		if i == m.dnsFocus {
-			m.dnsInputs[i].Focus()
+			cmd = m.dnsInputs[i].Focus()
 		} else {
 			m.dnsInputs[i].Blur()
 		}
 	}
+	return cmd
 }
 
 func (m Model) updateDNSForm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -121,12 +124,10 @@ func (m Model) updateDNSForm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "tab", "down":
 		m.dnsFocus = (m.dnsFocus + 1) % dnsFieldCount
-		m.syncDNSFocus()
-		return m, nil
+		return m, m.syncDNSFocus()
 	case "shift+tab", "up":
 		m.dnsFocus = (m.dnsFocus - 1 + dnsFieldCount) % dnsFieldCount
-		m.syncDNSFocus()
-		return m, nil
+		return m, m.syncDNSFocus()
 	}
 	var cmd tea.Cmd
 	m.dnsInputs[m.dnsFocus], cmd = m.dnsInputs[m.dnsFocus].Update(msg)
@@ -149,7 +150,7 @@ func (m Model) viewDNSForm() string {
 			cursor = "> "
 			style = selectedStyle
 		}
-		return style.Render(fmt.Sprintf("%s%-14s %s", cursor, label, value)) + "\n"
+		return style.Render(fmt.Sprintf("%s%-14s", cursor, label)) + " " + value + "\n"
 	}
 	b.WriteString(row(dnsNS1, "Nameserver 1", m.dnsInputs[dnsNS1].View()))
 	b.WriteString(row(dnsNS2, "Nameserver 2", m.dnsInputs[dnsNS2].View()))

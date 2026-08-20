@@ -321,7 +321,7 @@ func (m Model) updateMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.listIdx = 0
 			m.screen = screenEditList
 		case 1:
-			m.startDNSForm()
+			return m, m.startDNSForm()
 		case 2:
 			m.beginApplyDNSFromFile()
 		case 3:
@@ -491,10 +491,9 @@ func (m Model) updateEditList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			// Start ethernet form prefilled with device name
 			nc := interfaces.NewConnection(c.Name)
 			nc.AllowHotplug = true
-			m.startEditForm(nc, true, interfaces.TypeEthernet)
-			return m, nil
+			return m, m.startEditForm(nc, true, interfaces.TypeEthernet)
 		}
-		m.startEditForm(cloneConn(c), false, c.Type())
+		return m, m.startEditForm(cloneConn(c), false, c.Type())
 	}
 	return m, nil
 }
@@ -558,10 +557,10 @@ func (m Model) updateAddType(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter", " ":
 		switch m.addTypeIdx {
 		case 0:
-			m.startEditForm(interfaces.NewConnection(""), true, interfaces.TypeEthernet)
+			return m, m.startEditForm(interfaces.NewConnection(""), true, interfaces.TypeEthernet)
 		case 1:
 			c := interfaces.NewConnection("")
-			m.startEditForm(c, true, interfaces.TypeVLAN)
+			return m, m.startEditForm(c, true, interfaces.TypeVLAN)
 		case 2:
 			c := &interfaces.Connection{
 				Name: "bond0",
@@ -577,7 +576,7 @@ func (m Model) updateAddType(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					},
 				},
 			}
-			m.startEditForm(c, true, interfaces.TypeBond)
+			return m, m.startEditForm(c, true, interfaces.TypeBond)
 		}
 	}
 	return m, nil

@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/debian-network-tui/debian-network-tui/internal/aptsources"
 	"github.com/debian-network-tui/debian-network-tui/internal/bootstrap"
@@ -63,7 +64,8 @@ func (m *Model) visibleFields() []int {
 	fields := []int{fAuto, fHotplug}
 	switch m.editType {
 	case interfaces.TypeVLAN:
-		fields = append([]int{fVLANParent, fVLANID}, fields...)
+		fields = append([]int{fVLANID}, fields...)
+		fields = append(fields, fVLANParent)
 	case interfaces.TypeBond:
 		fields = append([]int{fName}, fields...)
 		fields = append(fields, fBondSlaves, fBondMode, fBondMiimon, fBondLacp)
@@ -87,10 +89,10 @@ func (m *Model) focusIndex() int {
 	return 0
 }
 
-func (m *Model) setFocusByVisible(delta int) {
+func (m *Model) setFocusByVisible(delta int) tea.Cmd {
 	vis := m.visibleFields()
 	if len(vis) == 0 {
-		return
+		return nil
 	}
 	idx := m.focusIndex()
 	idx = (idx + delta + len(vis)) % len(vis)
@@ -107,11 +109,12 @@ func (m *Model) setFocusByVisible(delta int) {
 			m.vlanParentIdx = 0
 		}
 	}
-	m.syncInputFocus()
+	cmd := m.syncInputFocus()
 	m.maybeRefreshVLANName()
+	return cmd
 }
 
-func (m *Model) startEditForm(c *interfaces.Connection, isNew bool, ctype interfaces.ConnType) {
+func (m *Model) startEditForm(c *interfaces.Connection, isNew bool, ctype interfaces.ConnType) tea.Cmd {
 	m.editConn = c
 	m.editNew = isNew
 	m.editType = ctype
@@ -205,6 +208,9 @@ func (m *Model) startEditForm(c *interfaces.Connection, isNew bool, ctype interf
 			ti.CharLimit = 4
 		}
 		ti.Width = widths[i]
+		ti.Cursor.Style = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("16")).
+			Background(lipgloss.Color("229"))
 		m.inputs[i] = ti
 	}
 
@@ -213,15 +219,21 @@ func (m *Model) startEditForm(c *interfaces.Connection, isNew bool, ctype interf
 
 	m.formFocus = fName
 	if ctype == interfaces.TypeVLAN {
-		m.formFocus = fVLANParent
+		if isNew {
+			m.formFocus = fVLANParent
+		} else {
+			// Existing VLAN: jump to VLAN ID so the text cursor is on-screen.
+			m.formFocus = fVLANID
+		}
 	}
 	if ctype == interfaces.TypeBond {
 		m.formFocus = fBondSlaves
 	}
-	m.syncInputFocus()
+	cmd := m.syncInputFocus()
 	m.maybeRefreshVLANName()
 	m.screen = screenEditForm
 	m.status = ""
+	return cmd
 }
 
 // initBondSlavePicker builds a checklist of UP NICs (plus already-selected slaves).
@@ -391,15 +403,22 @@ func inputIndex(focus int) int {
 	}
 }
 
-func (m *Model) syncInputFocus() {
+func (m *Model) syncInputFocus() tea.Cmd {
 	idx := inputIndex(m.formFocus)
+	var cmd tea.Cmd
 	for i := range m.inputs {
 		if i == idx {
-			m.inputs[i].Focus()
+			cmd = m.inputs[i].Focus()
 		} else {
 			m.inputs[i].Blur()
 		}
 	}
+	if cmd == nil {
+		// Picker/toggle rows hide the terminal cursor; restore a blink so the
+		// next text field (e.g. VLAN ID) can show it again.
+		cmd = textinput.Blink
+	}
+	return cmd
 }
 
 func (m *Model) maybeRefreshVLANName() {
@@ -426,57 +445,47 @@ func (m Model) updateEditForm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.screen = screenConfirm
 		return m, nil
 	case "tab":
-		m.setFocusByVisible(1)
-		return m, nil
+		return m, m.setFocusByVisible(1)
 	case "shift+tab":
-		m.setFocusByVisible(-1)
-		return m, nil
+		return m, m.setFocusByVisible(-1)
 	case "down", "j":
 		if m.formFocus == fBondSlaves {
 			if len(m.bondCandidates) == 0 {
-				m.setFocusByVisible(1)
-				return m, nil
+				return m, m.setFocusByVisible(1)
 			}
 			if m.bondSlaveIdx < len(m.bondCandidates)-1 {
 				m.bondSlaveIdx++
 				return m, nil
 			}
-			m.setFocusByVisible(1)
-			return m, nil
+			return m, m.setFocusByVisible(1)
 		}
 		if m.formFocus == fVLANParent {
 			if len(m.vlanParentCandidates) == 0 {
-				m.setFocusByVisible(1)
-				return m, nil
+				return m, m.setFocusByVisible(1)
 			}
 			if m.vlanParentIdx < len(m.vlanParentCandidates)-1 {
 				m.vlanParentIdx++
 				return m, nil
 			}
-			m.setFocusByVisible(1)
-			return m, nil
+			return m, m.setFocusByVisible(1)
 		}
-		m.setFocusByVisible(1)
-		return m, nil
+		return m, m.setFocusByVisible(1)
 	case "up", "k":
 		if m.formFocus == fBondSlaves {
 			if m.bondSlaveIdx > 0 {
 				m.bondSlaveIdx--
 				return m, nil
 			}
-			m.setFocusByVisible(-1)
-			return m, nil
+			return m, m.setFocusByVisible(-1)
 		}
 		if m.formFocus == fVLANParent {
 			if m.vlanParentIdx > 0 {
 				m.vlanParentIdx--
 				return m, nil
 			}
-			m.setFocusByVisible(-1)
-			return m, nil
+			return m, m.setFocusByVisible(-1)
 		}
-		m.setFocusByVisible(-1)
-		return m, nil
+		return m, m.setFocusByVisible(-1)
 	case " ", "enter":
 		if m.formFocus == fBondSlaves {
 			m.toggleBondSlaveAt(m.bondSlaveIdx)
@@ -563,7 +572,9 @@ func (m Model) viewEditForm() string {
 			cursor = "> "
 			style = selectedStyle
 		}
-		return style.Render(fmt.Sprintf("%s%-14s %s", cursor, label, value)) + "\n"
+		// Style only the label. Wrapping textinput.View() in lipgloss strips
+		// the cursor's own ANSI and makes it invisible.
+		return style.Render(fmt.Sprintf("%s%-14s", cursor, label)) + " " + value + "\n"
 	}
 	boolStr := func(v bool) string {
 		if v {
@@ -579,8 +590,15 @@ func (m Model) viewEditForm() string {
 			devName = "(select parent + VLAN ID)"
 		}
 		b.WriteString(subtleStyle.Render(fmt.Sprintf("  Device         %s", devName)) + "\n")
+		b.WriteString(row(fVLANID, "VLAN ID", m.inputs[inVLANID].View()))
+		b.WriteString(subtleStyle.Render("  Valid VLAN ID range: 2-4094") + "\n")
 		b.WriteString(row(fAuto, "Auto start", boolStr(m.autoOn)))
 		b.WriteString(row(fHotplug, "Hotplug", boolStr(m.hotplugOn)))
+		sel := m.vlanParentSelected
+		if sel == "" {
+			sel = "(none)"
+		}
+		b.WriteString(subtleStyle.Render("  Selected parent: "+sel) + "\n")
 		b.WriteString("\n")
 		b.WriteString(subtleStyle.Render("  —— VLAN parent (UP NICs/bonds — Space/Enter to select) ——") + "\n")
 		if len(m.vlanParentCandidates) == 0 {
@@ -621,13 +639,6 @@ func (m Model) viewEditForm() string {
 				b.WriteString(style.Render(line) + "\n")
 			}
 		}
-		sel := m.vlanParentSelected
-		if sel == "" {
-			sel = "(none)"
-		}
-		b.WriteString(subtleStyle.Render("  Selected parent: "+sel) + "\n")
-		b.WriteString(row(fVLANID, "VLAN ID", m.inputs[inVLANID].View()))
-		b.WriteString(subtleStyle.Render("  Valid VLAN ID range: 2-4094") + "\n")
 	case interfaces.TypeBond:
 		b.WriteString(row(fName, "Device", m.inputs[inName].View()))
 		b.WriteString(row(fAuto, "Auto start", boolStr(m.autoOn)))
@@ -913,6 +924,7 @@ func (m *Model) backFromConfirm(yes bool) tea.Cmd {
 		switch action {
 		case confirmSave:
 			m.screen = screenEditForm
+			return m.syncInputFocus()
 		case confirmDelete:
 			m.screen = screenEditList
 		case confirmActivate:
@@ -931,6 +943,7 @@ func (m *Model) backFromConfirm(yes bool) tea.Cmd {
 			m.screen = screenMenu
 		case confirmSaveDNS:
 			m.screen = screenDNS
+			return m.syncDNSFocus()
 		case confirmApplyDNSFile:
 			m.screen = m.pendingDNSBack
 		case confirmSetupSSH:
