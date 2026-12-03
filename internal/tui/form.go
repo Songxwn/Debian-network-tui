@@ -550,6 +550,7 @@ func (m *Model) toggleFocused(left bool) {
 		} else {
 			m.ipv4Method = (m.ipv4Method + 1) % len(ipv4Methods)
 		}
+		m.ensureDefaultNetmask()
 	case fIPv6Method:
 		if left {
 			m.ipv6Method = (m.ipv6Method - 1 + len(ipv6Methods)) % len(ipv6Methods)
@@ -562,6 +563,17 @@ func (m *Model) toggleFocused(left bool) {
 		} else {
 			m.bondModeIdx = (m.bondModeIdx + 1) % len(bondModes)
 		}
+	}
+}
+
+// ensureDefaultNetmask prefills a /24 netmask when static IPv4 is selected
+// and the netmask field is still empty.
+func (m *Model) ensureDefaultNetmask() {
+	if m.ipv4Method != 1 || len(m.inputs) <= inNetmask {
+		return
+	}
+	if strings.TrimSpace(m.inputs[inNetmask].Value()) == "" {
+		m.inputs[inNetmask].SetValue("255.255.255.0")
 	}
 }
 

@@ -167,8 +167,8 @@ var addTypeItems = []string{
 var ipv4Methods = []string{"dhcp", "static", "manual", "disabled"}
 var ipv6Methods = []string{"disabled", "dhcp", "static", "auto"}
 var bondModes = []string{
-	"802.3ad",
 	"active-backup",
+	"802.3ad",
 	"balance-rr",
 	"balance-xor",
 	"broadcast",

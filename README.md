@@ -22,10 +22,10 @@
 - 编辑连接：新建 / 修改 / 删除 iface
 - 连接类型：**Ethernet**、**VLAN**、**Bond**
 - 可在以太网或 **Bond 上建 VLAN**（如 `bond0.100`）
-- Bond：从已 UP 网卡勾选 slaves，支持模式 / miimon / LACP；自动为 slave 写入 `manual` + `bond-master`
+- Bond：从已 UP 网卡勾选 slaves，支持模式 / miimon / LACP（默认 `active-backup`）；自动为 slave 写入 `manual` + `bond-master`
 - VLAN：从已 UP 网卡/bond 选择 Parent，VLAN ID 范围 **2–4094**
 - 新增 Bond 时可同时创建其上的 VLAN 子网卡（`bond0.<id>`）：IP 配在 VLAN 上，Bond 为 `inet manual`，两者都 `auto` 启动
-- IPv4：`dhcp` / `static` / `manual` / disabled（新建默认 disabled）
+- IPv4：`dhcp` / `static` / `manual` / disabled（新建默认 disabled）；选 `static` 时若掩码为空自动填入 `255.255.255.0`
 - IPv6：`disabled` / `dhcp` / `static` / `auto`
 - 独立编辑 DNS：`/etc/resolv.conf`
 - 一键用本地配置文件覆盖 `/etc/resolv.conf`
@@ -55,8 +55,8 @@
 
 ```bash
 # amd64 示例（版本号按 Release 实际修改）
-tar -xzf debian-network-tui-v0.3.19-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.19-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.20-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.20-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -69,7 +69,7 @@ sudo install -m 755 debian-network-tui-v0.3.19-linux-amd64 /usr/local/bin/debian
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.19.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.20.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # 编辑 /root/dntui-setup/root.pub，并放入 ifenslave_*.deb + vlan_*.deb + net-tools_*.deb，然后：
@@ -311,6 +311,8 @@ sudo apt-get install -y ifenslave vlan net-tools
 ```
 
 新增 Bond 时在 `VLAN ID` 填 `100`，即可一次生成上面的 `bond0` 与 `bond0.100`：IP 设置写到 VLAN 上，Bond 为 `inet manual`，两者都自动启动。
+
+Bond 模式默认为 `active-backup`（主备）；示例中的 `802.3ad` 需在表单里手动切换，且交换机端口需配置 LACP。
 
 也可在菜单中用本地 `.deb` 安装。
 

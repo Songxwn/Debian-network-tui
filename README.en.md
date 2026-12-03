@@ -24,8 +24,8 @@ All UI text is English so it works on minimal installs without CJK fonts.
 - Connection types: **Ethernet**, **VLAN**, **Bond**
 - VLAN on ethernet **or on bond** (`bond0.100` with `vlan-raw-device bond0`)
 - When adding a bond, optionally create its VLAN sub-interface in the same step (`bond0.<id>`): IP settings apply to the VLAN, the bond stays `inet manual`, and both are set to auto-start
-- Bond: slaves, mode (802.3ad / active-backup / …), miimon, LACP rate; slaves auto-written as `manual` + `bond-master`
-- IPv4: `dhcp` / `static` / `manual` / disabled
+- Bond: slaves, mode (default `active-backup`; 802.3ad / … available), miimon, LACP rate; slaves auto-written as `manual` + `bond-master`
+- IPv4: `dhcp` / `static` / `manual` / disabled; picking `static` auto-fills `255.255.255.0` when the netmask is empty
 - IPv6: `disabled` / `dhcp` / `static` / `auto` (`manual` + `accept_ra 1`)
 - DNS via dedicated editor for `/etc/resolv.conf` (nameservers + search)
 - One-click overwrite of `/etc/resolv.conf` from a local file next to the binary
@@ -50,8 +50,8 @@ Get binaries and the setup ISO from [GitHub Releases](https://github.com/Songxwn
 
 ```bash
 # amd64 tarball
-tar -xzf debian-network-tui-v0.3.19-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.19-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.20-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.20-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -64,7 +64,7 @@ Each release also publishes `debian-network-tui-<version>.iso` containing:
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.19.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.20.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # Edit /root/dntui-setup/root.pub and add ifenslave_*.deb + vlan_*.deb + net-tools_*.deb, then:
@@ -225,6 +225,8 @@ iface bond0.100 inet static
 ```
 
 When adding the bond, fill `VLAN ID` with `100` to generate both `bond0` and `bond0.100` in one step: IP settings go to the VLAN, the bond stays `inet manual`, and both are set to auto-start.
+
+The bond mode defaults to `active-backup`; switch it to `802.3ad` in the form only when the switch ports are also configured for LACP.
 
 Requires `ifenslave` (bonding), `vlan`, and `net-tools` on Debian:
 

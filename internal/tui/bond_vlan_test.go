@@ -8,6 +8,36 @@ import (
 	"github.com/debian-network-tui/debian-network-tui/internal/interfaces"
 )
 
+func TestNewBondDefaultsToActiveBackup(t *testing.T) {
+	if bondModes[0] != "active-backup" {
+		t.Fatalf("bondModes[0] = %q, want active-backup", bondModes[0])
+	}
+
+	m := &Model{}
+	m.startEditForm(interfaces.NewConnection("bond0"), true, interfaces.TypeBond)
+	if got := bondModes[m.bondModeIdx]; got != "active-backup" {
+		t.Fatalf("new bond mode = %q, want active-backup", got)
+	}
+}
+
+func TestStaticIPv4FillsDefaultNetmask(t *testing.T) {
+	m := &Model{inputs: make([]textinput.Model, inCount)}
+	m.ipv4Method = 0 // dhcp
+
+	m.toggleFocused(false) // dhcp -> static
+	if got := m.inputs[inNetmask].Value(); got != "255.255.255.0" {
+		t.Fatalf("default netmask = %q, want 255.255.255.0", got)
+	}
+
+	m2 := &Model{inputs: make([]textinput.Model, inCount)}
+	m2.ipv4Method = 0
+	m2.inputs[inNetmask].SetValue("255.255.0.0")
+	m2.toggleFocused(false)
+	if got := m2.inputs[inNetmask].Value(); got != "255.255.0.0" {
+		t.Fatalf("existing netmask was overwritten: %q", got)
+	}
+}
+
 func TestNormalizeBondForVLAN(t *testing.T) {
 	c := &interfaces.Connection{
 		Name: "bond0",
