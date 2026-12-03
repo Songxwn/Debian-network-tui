@@ -1,182 +1,262 @@
 # debian-network-tui
 
-A terminal UI for managing `/etc/network/interfaces` on **Debian 11 / 12 / 13**.
-Written in Go, with an **nmtui-like** workflow for **ifupdown** (including `source` / `source-directory`).
+面向 **Debian 11 / 12 / 13** 的终端网卡管理工具，用 Go 编写，交互类似 `nmtui`，直接管理 **ifupdown** 的 `/etc/network/interfaces`（含 `source` / `source-directory`）。
 
-All UI text is English so it works on minimal installs without CJK fonts.
+界面文案为英文，便于在无中文字体的最小化系统上正常显示。
 
-**中文说明：[README_ZH.md](README_ZH.md)**
+[English README](README.en.md)
 
-## Screenshots
+## 截图
 
-### Main menu
+### 主菜单
 
-![Main menu](docs/main-menu.png)
+![主菜单](docs/main-menu.png)
 
-### Add bond (select UP NICs as slaves)
+### 创建 Bond（勾选已 UP 网卡作为 slave）
 
-![Add bond](docs/add-bond.png)
+![创建 Bond](docs/add-bond.png)
 
-## Features
+## 功能
 
-- Lists **all system interfaces** (not only ones already in the config file)
-- Edit connections: add / modify / delete iface stanzas
-- Connection types: **Ethernet**, **VLAN**, **Bond**
-- VLAN on ethernet **or on bond** (`bond0.100` with `vlan-raw-device bond0`)
-- Bond: slaves, mode (802.3ad / active-backup / …), miimon, LACP rate; slaves auto-written as `manual` + `bond-master`
-- IPv4: `dhcp` / `static` / `manual` / disabled
-- IPv6: `disabled` / `dhcp` / `static` / `auto` (`manual` + `accept_ra 1`)
-- DNS via dedicated editor for `/etc/resolv.conf` (nameservers + search)
-- One-click overwrite of `/etc/resolv.conf` from a local file next to the binary
-- One-shot setup: DNS overwrite + clear/apply apt + bond/vlan debs + SSH (with live log)
-- `auto` and `allow-hotplug` toggles
-- Activate / deactivate via `ifup` / `ifdown`
-- Automatic backup before save
+- 列出**全部系统网卡**（不仅限于配置文件中已有项）
+- 编辑连接：新建 / 修改 / 删除 iface
+- 连接类型：**Ethernet**、**VLAN**、**Bond**
+- 可在以太网或 **Bond 上建 VLAN**（如 `bond0.100`）
+- Bond：从已 UP 网卡勾选 slaves，支持模式 / miimon / LACP；自动为 slave 写入 `manual` + `bond-master`
+- VLAN：从已 UP 网卡/bond 选择 Parent，VLAN ID 范围 **2–4094**
+- IPv4：`dhcp` / `static` / `manual` / disabled（新建默认 disabled）
+- IPv6：`disabled` / `dhcp` / `static` / `auto`
+- 独立编辑 DNS：`/etc/resolv.conf`
+- 一键用本地配置文件覆盖 `/etc/resolv.conf`
+- 一键执行：覆盖 DNS + 清空/应用 apt 源 + 安装 ifenslave/vlan/net-tools + 配置 SSH（带实时日志）
+- `auto`、`allow-hotplug`
+- 激活 / 停用：`ifup` / `ifdown`
+- 重启网络服务
+- 清空全部网卡配置（保留 `lo`，先备份）
+- 本地安装 `ifenslave` / `vlan` / `net-tools` 的 `.deb`
+- 清空 / 应用 apt 源（从程序目录读取配置文件）
+- 配置 SSH：安装 openssh-server、允许 root 密钥登录、导入公钥
+- 保存前自动备份
 
-No NetworkManager dependency — suitable for servers and minimal installs.
+不依赖 NetworkManager，适合服务器与最小化安装。
 
-## Requirements
+## 依赖
 
-- Go 1.21+ (build time only)
-- Runtime: `ifupdown` (`ifup`/`ifdown`), `iproute2` (`ip`)
-- Root privileges (read/write `/etc/network/interfaces`)
+- 编译：Go 1.21+
+- 运行：`ifupdown`、`iproute2`
+- 需要 root 权限
 
-## Download
+## 下载
 
-Get binaries and the setup ISO from [GitHub Releases](https://github.com/Songxwn/Debian-network-tui/releases):
+从 [GitHub Releases](https://github.com/Songxwn/Debian-network-tui/releases) 下载：
 
 ```bash
-# amd64 tarball
-tar -xzf debian-network-tui-v0.3.15-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.15-linux-amd64 /usr/local/bin/debian-network-tui
+# amd64 示例（版本号按 Release 实际修改）
+tar -xzf debian-network-tui-v0.3.16-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.16-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
 
-Each release also publishes `debian-network-tui-<version>.iso` containing:
+每个 Release 还会发布 `debian-network-tui-<version>.iso`，内含：
 
-- `debian-network-tui` (linux amd64) plus other arches under `bin/`
-- Example configs: `resolv.conf`, `sources.list`, `ssh-root.conf`, `root.pub`
-- `packages/README.txt` — where to put `ifenslave` / `vlan` / `net-tools` `.deb` files
+- `debian-network-tui`（linux amd64）及其它架构（`bin/`）
+- 示例配置：`resolv.conf`、`sources.list`、`ssh-root.conf`、`root.pub`
+- `packages/README.txt` — 说明如何放入 `ifenslave` / `vlan` / `net-tools` 的 `.deb`
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.15.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.16.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
-# Edit /root/dntui-setup/root.pub and add ifenslave_*.deb + vlan_*.deb + net-tools_*.deb, then:
+# 编辑 /root/dntui-setup/root.pub，并放入 ifenslave_*.deb + vlan_*.deb + net-tools_*.deb，然后：
 cd /root/dntui-setup && sudo ./debian-network-tui
 ```
 
-Pushing a `v*` tag triggers GitHub Actions to build binaries, the ISO, and publish a Release.
+推送 `v*` 标签后，GitHub Actions 会自动编译二进制、生成 ISO 并发布。
 
-## Build
+## 编译
 
 ```bash
 git clone https://github.com/Songxwn/Debian-network-tui.git
 cd Debian-network-tui
 go mod tidy
 make build
-# output: bin/debian-network-tui
+# 产物: bin/debian-network-tui
 ```
 
-Cross-compile:
+交叉编译：
 
 ```bash
 make cross
-# bin/debian-network-tui-linux-amd64
-# bin/debian-network-tui-linux-arm64
 ```
 
-## Usage
+## 使用
 
 ```bash
 sudo debian-network-tui
 ```
 
-Override config path (for testing):
+测试用配置路径：
 
 ```bash
 sudo INTERFACES_FILE=/tmp/interfaces debian-network-tui
+sudo RESOLV_CONF=/tmp/resolv.conf debian-network-tui
 ```
 
-### Key bindings
+### 快捷键
 
-| Screen       | Keys |
-|--------------|------|
-| Main menu    | `Up/Down` select, `Enter` confirm, `q` quit |
-| Connection list | `a` add, `d` delete, `Enter` edit, `Esc` back |
-| Edit form    | `Tab` next field, `Space` select/toggle (VLAN parent / bond slaves), `Left/Right` change, `Ctrl+S` save, `Esc` cancel |
-| Confirm      | `y` / `n` |
+| 界面 | 按键 |
+|------|------|
+| 主菜单 | `↑/↓` 选择，`Enter` 确认，`q` 退出 |
+| 连接列表 | `a` 新建，`d` 删除，`Enter` 编辑，`Esc` 返回 |
+| 编辑表单 | `Tab` 切换，`Space` 勾选（VLAN Parent / Bond slaves），`←/→` 改选项，`Ctrl+S` 保存，`Esc` 取消 |
+| 确认框 | `y` / `n` |
 
-### Main menu (nmtui-like)
+### 主菜单
 
-1. **Edit a connection** — edit interfaces config
-2. **Edit DNS (/etc/resolv.conf)** — nameservers and search domains (`Ctrl+O` to overwrite from local file)
-3. **Apply DNS from file (overwrite)** — copy `resolv.conf` / `dns.conf` / `dns-resolv.conf` next to the binary over `/etc/resolv.conf` (backs up first)
-4. **Activate a connection** — `ifup <iface>`
-5. **Deactivate a connection** — `ifdown <iface>`
-6. **Restart networking** — `systemctl restart networking`
-7. **Clear all connections** — wipe all ifaces except `lo` (backs up first)
-8. **Install ifenslave/vlan/net-tools (.deb)** — find `ifenslave_*.deb` / `vlan_*.deb` / `net-tools_*.deb` next to the binary and `apt-get install -y` them
-9. **Clear apt sources** — empty `/etc/apt/sources.list` and remove `sources.list.d` drop-ins (backs up first)
-10. **Apply apt sources from file** — read `sources.list` / `*.list` / `*.sources` next to the binary and install them under `/etc/apt/`
-11. **Configure SSH server (root key)** — install `openssh-server` (local `.deb` or apt), enable root key login, import pubkey
-12. **One-shot setup (DNS, apt, bond/vlan, SSH)** — run the above file-based steps in order with a live log screen (requires all local files present)
-13. **Quit**
+1. **Edit a connection** — 编辑网卡配置
+2. **Edit DNS (/etc/resolv.conf)** — 编辑 DNS（`Ctrl+O` 可从本地文件覆盖）
+3. **Apply DNS from file (overwrite)** — 用二进制同目录的 `resolv.conf` / `dns.conf` 等覆盖系统 DNS（先备份）
+4. **Activate a connection** — `ifup`
+5. **Deactivate a connection** — `ifdown`
+6. **Restart networking** — 重启网络服务
+7. **Clear all connections** — 清空网卡配置（保留 lo）
+8. **Install ifenslave/vlan/net-tools (.deb)** — 安装本地 deb
+9. **Clear apt sources** — 清空 apt 源
+10. **Apply apt sources from file** — 从文件应用 apt 源
+11. **Configure SSH server (root key)** — 配置 SSH 与 root 密钥登录
+12. **One-shot setup (DNS, apt, bond/vlan, SSH)** — 按顺序一键执行上述文件化步骤，并显示实时日志（需本地文件齐全）
+13. **Quit** — 退出
 
-Place matching `.deb` files in the same directory as `debian-network-tui` before using option 8.
+### 本地文件约定（与二进制同目录）
 
-For DNS overwrite (option 3) or one-shot (option 12), place beside the binary one of: `resolv.conf`, `dns-resolv.conf`, `dns.conf` (see `examples/resolv.conf`).
+**一键部署（菜单 12）所需文件：** DNS + APT + Bond/VLAN/net-tools deb + SSH 公钥（见下方各项）。
 
-For SSH setup (option 11) or one-shot (option 12), place beside the binary:
+**DNS（菜单 3 / 12）：**
 
-- `openssh-server_*.deb` (optional; otherwise apt is used)
-- **Required with local openssh-server** (same suite/version):
+- `resolv.conf` / `dns-resolv.conf` / `dns.conf` → 覆盖 `/etc/resolv.conf`
+- 示例：`examples/resolv.conf`
+
+**Bond/VLAN/net-tools 包（菜单 8 / 12）：**
+
+- `ifenslave_*.deb`
+- `vlan_*.deb`
+- `net-tools_*.deb`
+
+**APT 源（菜单 9–10 / 12）：**
+
+- `sources.list` 或 `apt-sources.list` → `/etc/apt/sources.list`
+- `*.list` / `*.sources` → `/etc/apt/sources.list.d/`
+- 示例：`examples/sources.list`
+
+**SSH（菜单 11 / 12）：**
+
+- `openssh-server_*.deb`（可选，没有则走 apt）
+- **使用本地 openssh-server 时还需同目录放入依赖包（版本与 server 一致）：**
   - `openssh-client_*.deb`
   - `openssh-sftp-server_*.deb`
   - `runit-helper_*.deb`
   - `libssl3_*.deb`
   - `libwrap0_*.deb`
-- `ssh-root.conf` (optional) with `PubkeyFile=root.pub`
-- `root.pub` — your OpenSSH public key (see `examples/`)
+- `ssh-root.conf`（可选）：
 
-### SSH setup — internal logic
+```ini
+PubkeyFile=root.pub
+```
 
-After confirming **Configure SSH server (root key)**, the tool runs this pipeline (`internal/sshsetup`):
+- `root.pub`：OpenSSH 公钥内容  
+  示例：`examples/ssh-root.conf`、`examples/root.pub`
+
+### SSH 配置内部逻辑说明
+
+菜单项 **Configure SSH server (root key)** 确认后，按以下顺序执行（实现见 `internal/sshsetup`）：
 
 ```mermaid
 flowchart TD
-  A[Confirm] --> B[Resolve binary directory]
-  B --> C{openssh-server*.deb present?}
-  C -->|yes| D{All dependency .debs present?}
-  D -->|no| X[Fail: list missing deps]
-  D -->|yes| E[apt-get install deps + openssh-server .debs]
-  C -->|no| F[apt-get install -y openssh-server]
-  E --> G[Resolve pubkey via ssh-root.conf]
+  A[确认执行] --> B[定位程序所在目录]
+  B --> C{目录内有 openssh-server*.deb ?}
+  C -->|是| D{依赖 .deb 齐全?}
+  D -->|否| X[失败并列出缺失依赖]
+  D -->|是| E[apt-get install 依赖 + openssh-server]
+  C -->|否| F[apt-get install -y openssh-server]
+  E --> G[读取公钥配置]
   F --> G
-  G --> H[Parse pubkey lines]
-  H --> I[Write sshd drop-in]
-  I --> J[Append /root/.ssh/authorized_keys]
+  G --> H[解析公钥文件]
+  H --> I[写入 sshd drop-in]
+  I --> J[导入 /root/.ssh/authorized_keys]
   J --> K[systemctl restart ssh]
-  K --> L[Done]
+  K --> L[完成]
 ```
 
-1. **Install** — scan the binary directory for `openssh-server*.deb`. If found, also require and install local dependency `.deb` files (`openssh-client`, `openssh-sftp-server`, `runit-helper`, `libssl3`, `libwrap0`) in one `apt-get install`; otherwise `apt-get install -y openssh-server`.
-2. **Pubkey** — read optional `ssh-root.conf` (`PubkeyFile=...`), else try `root.pub` / `id_rsa.pub` / `id_ed25519.pub` / `authorized_keys`. Only valid OpenSSH pubkey lines are used.
-3. **sshd** — write `/etc/ssh/sshd_config.d/99-debian-network-tui-rootkey.conf` with `PermitRootLogin prohibit-password`, `PubkeyAuthentication yes`, `AuthorizedKeysFile .ssh/authorized_keys` (root key-only login; no password).
-4. **authorized_keys** — ensure `/root/.ssh` (`700`), append missing keys to `/root/.ssh/authorized_keys` (`600`), never wipe existing keys.
-5. **Restart** — `systemctl restart ssh`, fallback `sshd`, then `service ssh restart`.
+#### 1. 安装 openssh-server
 
-**Security:** ensure `root.pub` is yours; after `prohibit-password`, root password login is disabled.
+1. 取当前可执行文件所在目录（解析符号链接后）。
+2. 扫描该目录下的 `openssh-server` 及依赖 `.deb`：`openssh-client`、`openssh-sftp-server`、`runit-helper`、`libssl3`、`libwrap0`。
+3. **若找到本地 openssh-server**：依赖必须齐全，然后一次性 `apt-get install -y --allow-downgrades <deb路径...>`（`DEBIAN_FRONTEND=noninteractive`）。
+4. **若未找到 openssh-server**：`apt-get install -y openssh-server`（依赖当前 apt 源可用）。
 
-For options 8–9, place an apt sources file next to the binary (see `examples/sources.list`):
+#### 2. 解析公钥来源
 
-- `sources.list` or `apt-sources.list` → `/etc/apt/sources.list`
-- `*.list` / `*.sources` → `/etc/apt/sources.list.d/`
-- or files under `sources.list.d/` beside the binary
+优先读取同目录下的 `ssh-root.conf`（可选）：
 
-## Example: bond + VLAN
+| 配置键（不区分大小写） | 含义 |
+|------------------------|------|
+| `PubkeyFile` / `Pubkey` / `PublicKeyFile` | 公钥文件路径（相对程序目录或绝对路径） |
+
+未配置或文件不存在时，按顺序尝试：
+
+1. `PubkeyFile` 指定路径  
+2. `root.pub`  
+3. `id_rsa.pub`  
+4. `id_ed25519.pub`  
+5. `authorized_keys`  
+
+任一存在即采用；全部缺失则报错退出（不继续改 sshd）。
+
+公钥文件中：跳过空行与 `#` 注释；仅接受以 `ssh-rsa`、`ssh-ed25519`、`ecdsa-sha2-*` 等类型开头的行。
+
+#### 3. 配置 sshd（root 仅密钥登录）
+
+写入 drop-in（不直接改主配置，便于卸载/覆盖）：
+
+路径：`/etc/ssh/sshd_config.d/99-debian-network-tui-rootkey.conf`
+
+```
+PermitRootLogin prohibit-password
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+```
+
+含义：
+
+- `prohibit-password`：允许 root 远程登录，但**禁止密码**，只接受公钥。
+- 依赖 Debian 默认 `Include /etc/ssh/sshd_config.d/*.conf`。
+
+#### 4. 导入 root 公钥
+
+1. 确保目录 `/root/.ssh` 存在，权限 `700`。
+2. 读取已有 `/root/.ssh/authorized_keys`，按完整行去重。
+3. 将新公钥**追加**写入（不删除原有密钥）。
+4. 文件权限设为 `600`。
+
+#### 5. 重启服务
+
+依次尝试：
+
+1. `systemctl restart ssh`（Debian 单元名）  
+2. 失败则 `systemctl restart sshd`  
+3. 无 systemctl 时：`service ssh restart`  
+
+任一步失败会返回错误（此时包与配置可能已写入，需人工检查）。
+
+#### 安全提示
+
+- 请确认 `root.pub` 中是你自己的公钥，误导入他人密钥等于开放 root。
+- `prohibit-password` 后 root **不能再用密码**登录；请先保证密钥可用或保留其他管理员账号。
+- 若系统使用云镜像自定义 sshd，请确认 `sshd_config.d` 会被加载。
+
+## 配置示例：Bond + VLAN
 
 ```
 auto bond0
@@ -203,39 +283,29 @@ iface bond0.100 inet static
     gateway 10.10.10.1
 ```
 
-Requires `ifenslave` (bonding), `vlan`, and `net-tools` on Debian:
+需要软件包：
 
 ```bash
 sudo apt-get install -y ifenslave vlan net-tools
 ```
 
-## Example config (ethernet)
+也可在菜单中用本地 `.deb` 安装。
 
-After saving a static IPv4 connection:
+## 注意事项
 
-```
-# Managed by debian-network-tui: eth0
-allow-hotplug eth0
-iface eth0 inet static
-    address 192.168.1.10
-    netmask 255.255.255.0
-    gateway 192.168.1.1
-```
+- 改配置后请使用「激活连接」或「重启网络服务」
+- 远程 SSH 下停用当前网卡可能导致断连
+- 不能删除 `lo`
+- 写入主要更新主配置文件；仅存在于 `interfaces.d/` 的条目编辑后会合并进主文件
+- DNS 与网卡配置分离，请用「Edit DNS」修改 `/etc/resolv.conf`
+- SSH 会设置 `PermitRootLogin prohibit-password`（仅允许密钥登录 root）
 
-DNS is configured separately in `/etc/resolv.conf` via **Edit DNS**.
-## Notes
-
-- After editing, use **Activate a connection**, or run `ifup <iface>` / `systemctl restart networking`
-- Deactivating the active NIC over SSH may disconnect you
-- `lo` cannot be deleted
-- Writes update the main config file; connections that only exist under `interfaces.d/` are visible, but edits are merged into the main file (clean up old sourced snippets manually if needed)
-
-## Test
+## 测试
 
 ```bash
 go test ./...
 ```
 
-## License
+## 许可证
 
 MIT

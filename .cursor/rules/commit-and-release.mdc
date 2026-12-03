@@ -9,7 +9,7 @@ Whenever the user asks to commit (or work is ready to ship), do **all** of the f
 
 1. Commit the changes (follow the repo commit-message style).
 2. Bump the patch version: latest `v*` tag + 1 (e.g. `v0.3.4` → `v0.3.5`), unless the user specifies a version.
-3. Update install examples in `README.md` / `README_ZH.md` to the new version string when they reference a release tarball name.
+3. Update install examples in `README.md` (Chinese) / `README.en.md` to the new version string when they reference a release tarball name.
 4. Create an annotated tag `vX.Y.Z` on the new commit.
 5. `git push origin HEAD` and `git push origin vX.Y.Z` (triggers `.github/workflows/release.yml`).
 6. Wait for the Release workflow to succeed and report the GitHub release URL.
