@@ -38,12 +38,14 @@ const (
 	fIPv6Method
 	fV6Address
 	fV6Gateway
+	fBondVLANID
 	fCount
 )
 
 // Text input slots (VLAN parent / bond slaves use pickers, not text fields):
 // 0 name, 1 unused, 2 vlan id, 3 unused, 4 bond miimon, 5 bond lacp,
-// 6 v4 addr, 7 netmask, 8 gateway, 9 unused, 10 v6 addr, 11 v6 gateway
+// 6 v4 addr, 7 netmask, 8 gateway, 9 unused, 10 v6 addr, 11 v6 gateway,
+// 12 optional VLAN ID on a new bond
 const (
 	inName = iota
 	inUnusedParent
@@ -57,6 +59,7 @@ const (
 	inUnusedDNS
 	inV6Address
 	inV6Gateway
+	inBondVLANID
 	inCount
 )
 
@@ -69,6 +72,9 @@ func (m *Model) visibleFields() []int {
 	case interfaces.TypeBond:
 		fields = append([]int{fName}, fields...)
 		fields = append(fields, fBondSlaves, fBondMode, fBondMiimon, fBondLacp)
+		if m.editNew {
+			fields = append(fields, fBondVLANID)
+		}
 	default:
 		fields = append([]int{fName}, fields...)
 	}
@@ -195,8 +201,9 @@ func (m *Model) startEditForm(c *interfaces.Connection, isNew bool, ctype interf
 		"",
 		"IPv6 address/prefix",
 		"IPv6 gateway",
+		"optional, e.g. 100",
 	}
-	widths := [inCount]int{24, 8, 16, 8, 10, 12, 24, 24, 24, 40, 40, 40}
+	widths := [inCount]int{24, 8, 16, 8, 10, 12, 24, 24, 24, 40, 40, 40, 16}
 
 	m.inputs = make([]textinput.Model, inCount)
 	for i := 0; i < inCount; i++ {
@@ -204,7 +211,7 @@ func (m *Model) startEditForm(c *interfaces.Connection, isNew bool, ctype interf
 		ti.Placeholder = placeholders[i]
 		ti.SetValue(vals[i])
 		ti.CharLimit = 128
-		if i == inVLANID {
+		if i == inVLANID || i == inBondVLANID {
 			ti.CharLimit = 4
 		}
 		ti.Width = widths[i]
@@ -398,6 +405,8 @@ func inputIndex(focus int) int {
 		return inV6Address
 	case fV6Gateway:
 		return inV6Gateway
+	case fBondVLANID:
+		return inBondVLANID
 	default:
 		return -1
 	}
@@ -640,8 +649,9 @@ func (m Model) viewEditForm() string {
 			}
 		}
 	case interfaces.TypeBond:
+		vlanChild := m.editNew && strings.TrimSpace(m.inputs[inBondVLANID].Value()) != ""
 		b.WriteString(row(fName, "Device", m.inputs[inName].View()))
-		b.WriteString(row(fAuto, "Auto start", boolStr(m.autoOn)))
+		b.WriteString(row(fAuto, "Auto start", boolStr(m.autoOn || vlanChild)))
 		b.WriteString(row(fHotplug, "Hotplug", boolStr(m.hotplugOn)))
 		b.WriteString("\n")
 		b.WriteString(subtleStyle.Render("  —— Bond slaves (UP NICs — Space/Enter to toggle) ——") + "\n")
@@ -688,6 +698,11 @@ func (m Model) viewEditForm() string {
 		b.WriteString(row(fBondMode, "Mode", "< "+bondModes[m.bondModeIdx]+" >"))
 		b.WriteString(row(fBondMiimon, "Miimon", m.inputs[inBondMiimon].View()))
 		b.WriteString(row(fBondLacp, "LACP rate", m.inputs[inBondLacp].View()))
+		if m.editNew {
+			b.WriteString(row(fBondVLANID, "VLAN ID", m.inputs[inBondVLANID].View()))
+			b.WriteString(subtleStyle.Render("  Optional VLAN sub-interface: the IPv4/IPv6 settings below go to <bond>.<id>,") + "\n")
+			b.WriteString(subtleStyle.Render("  the bond itself becomes inet manual, and both are set to auto-start.") + "\n")
+		}
 	default:
 		b.WriteString(row(fName, "Device", m.inputs[inName].View()))
 		b.WriteString(row(fAuto, "Auto start", boolStr(m.autoOn)))
@@ -727,33 +742,8 @@ func (m *Model) buildConnFromForm() (*interfaces.Connection, error) {
 		AllowHotplug: m.hotplugOn,
 	}
 
-	switch m.ipv4Method {
-	case 0:
-		c.EnsureIPv4(interfaces.MethodDHCP)
-	case 1:
-		c.EnsureIPv4(interfaces.MethodStatic)
-		c.IPv4.SetOption("address", strings.TrimSpace(m.inputs[inAddress].Value()))
-		c.IPv4.SetOption("netmask", strings.TrimSpace(m.inputs[inNetmask].Value()))
-		c.IPv4.SetOption("gateway", strings.TrimSpace(m.inputs[inGateway].Value()))
-	case 2:
-		c.EnsureIPv4(interfaces.MethodManual)
-	case 3:
-		c.ClearIPv4()
-	}
-
-	switch m.ipv6Method {
-	case 0:
-		c.ClearIPv6()
-	case 1:
-		c.EnsureIPv6(interfaces.MethodDHCP)
-	case 2:
-		c.EnsureIPv6(interfaces.MethodStatic)
-		c.IPv6.SetOption("address", strings.TrimSpace(m.inputs[inV6Address].Value()))
-		c.IPv6.SetOption("gateway", strings.TrimSpace(m.inputs[inV6Gateway].Value()))
-	case 3:
-		c.EnsureIPv6(interfaces.MethodManual)
-		c.IPv6.SetOption("accept_ra", "1")
-	}
+	m.applyIPv4(c)
+	m.applyIPv6(c)
 
 	// Ensure a primary inet stanza exists so type-specific options can be stored.
 	if c.IPv4 == nil && c.IPv6 == nil {
@@ -818,6 +808,98 @@ func (m *Model) buildConnFromForm() (*interfaces.Connection, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// applyIPv4 maps the form's IPv4 selection onto c.
+func (m *Model) applyIPv4(c *interfaces.Connection) {
+	switch m.ipv4Method {
+	case 0:
+		c.EnsureIPv4(interfaces.MethodDHCP)
+	case 1:
+		c.EnsureIPv4(interfaces.MethodStatic)
+		c.IPv4.SetOption("address", strings.TrimSpace(m.inputs[inAddress].Value()))
+		c.IPv4.SetOption("netmask", strings.TrimSpace(m.inputs[inNetmask].Value()))
+		c.IPv4.SetOption("gateway", strings.TrimSpace(m.inputs[inGateway].Value()))
+	case 2:
+		c.EnsureIPv4(interfaces.MethodManual)
+	case 3:
+		c.ClearIPv4()
+	}
+}
+
+// applyIPv6 maps the form's IPv6 selection onto c.
+func (m *Model) applyIPv6(c *interfaces.Connection) {
+	switch m.ipv6Method {
+	case 0:
+		c.ClearIPv6()
+	case 1:
+		c.EnsureIPv6(interfaces.MethodDHCP)
+	case 2:
+		c.EnsureIPv6(interfaces.MethodStatic)
+		c.IPv6.SetOption("address", strings.TrimSpace(m.inputs[inV6Address].Value()))
+		c.IPv6.SetOption("gateway", strings.TrimSpace(m.inputs[inV6Gateway].Value()))
+	case 3:
+		c.EnsureIPv6(interfaces.MethodManual)
+		c.IPv6.SetOption("accept_ra", "1")
+	}
+}
+
+// buildBondVLANFromForm builds the optional VLAN child for a new bond, using
+// the IPv4/IPv6 settings from the form. Returns nil when no VLAN ID was given.
+func (m *Model) buildBondVLANFromForm(bondName string) (*interfaces.Connection, error) {
+	raw := strings.TrimSpace(m.inputs[inBondVLANID].Value())
+	if raw == "" {
+		return nil, nil
+	}
+	vid, err := strconv.Atoi(raw)
+	if err != nil {
+		return nil, fmt.Errorf("VLAN ID must be a number")
+	}
+	if vid < 2 || vid > 4094 {
+		return nil, fmt.Errorf("VLAN ID must be 2-4094")
+	}
+
+	name := bondName + "." + raw
+	vlan := &interfaces.Connection{Name: name, Auto: true}
+	m.applyIPv4(vlan)
+	m.applyIPv6(vlan)
+	if vlan.IPv4 == nil && vlan.IPv6 == nil {
+		vlan.EnsureIPv4(interfaces.MethodManual)
+	}
+	primary := vlan.IPv4
+	if primary == nil {
+		primary = vlan.IPv6
+	}
+	primary.SetOption("vlan-raw-device", bondName)
+	primary.SetOption("vlan_id", raw)
+	if err := interfaces.ValidateConnection(vlan); err != nil {
+		return nil, err
+	}
+	return vlan, nil
+}
+
+// normalizeBondForVLAN turns the bond into a layer-2 trunk: inet manual with
+// only its bond-* options. IPv4/IPv6 settings move to the VLAN child.
+func normalizeBondForVLAN(c *interfaces.Connection) {
+	var bondOpts []interfaces.Option
+	for _, iface := range []*interfaces.Iface{c.IPv4, c.IPv6} {
+		if iface == nil {
+			continue
+		}
+		for _, o := range iface.Options {
+			if strings.HasPrefix(o.Key, "bond-") {
+				bondOpts = append(bondOpts, o)
+			}
+		}
+	}
+	c.IPv6 = nil
+	c.IPv4 = &interfaces.Iface{
+		Name:    c.Name,
+		Family:  interfaces.FamilyInet,
+		Method:  interfaces.MethodManual,
+		Options: bondOpts,
+	}
+	c.Auto = true
 }
 
 // ---------- Activate / Deactivate ----------
@@ -979,13 +1061,32 @@ func (m *Model) backFromConfirm(yes bool) tea.Cmd {
 			m.screen = screenEditForm
 			return nil
 		}
-		if err := m.file.SaveConnection(c); err != nil {
+		var vlan *interfaces.Connection
+		if m.editType == interfaces.TypeBond && m.editNew {
+			vlan, err = m.buildBondVLANFromForm(c.Name)
+			if err != nil {
+				m.status = err.Error()
+				m.screen = screenEditForm
+				return nil
+			}
+		}
+		if vlan != nil {
+			normalizeBondForVLAN(c)
+		}
+		conns := []*interfaces.Connection{c}
+		if vlan != nil {
+			conns = append(conns, vlan)
+		}
+		if err := m.file.SaveConnections(conns); err != nil {
 			m.showMsg("Save failed", err.Error(), screenEditForm)
 			return nil
 		}
 		extra := ""
 		if c.Type() == interfaces.TypeBond {
 			extra = "\nSlave interfaces were set to manual + bond-master."
+		}
+		if vlan != nil {
+			extra += fmt.Sprintf("\nVLAN %s created (auto-start; IP settings applied to the VLAN).", vlan.Name)
 		}
 		title := "Saved"
 		tail := "\nUse \"Activate a connection\" or \"Restart networking\" to apply."
@@ -1188,6 +1289,12 @@ func (m Model) viewConfirm() string {
 		text = fmt.Sprintf("Delete connection %q?\nRelated stanzas will be removed from %s.", m.confirmN, m.cfgPath)
 	case confirmSave:
 		text = fmt.Sprintf("Save to %s?\nA backup will be created first.", m.cfgPath)
+		if m.editType == interfaces.TypeBond && m.editNew {
+			if id := strings.TrimSpace(m.inputs[inBondVLANID].Value()); id != "" {
+				bond := strings.TrimSpace(m.inputs[inName].Value())
+				text += fmt.Sprintf("\nVLAN sub-interface %s.%s will be created; bond and VLAN both auto-start.", bond, id)
+			}
+		}
 		if m.opts.AutoRestartNetworking {
 			text += "\nNetworking service will be restarted automatically."
 		}
