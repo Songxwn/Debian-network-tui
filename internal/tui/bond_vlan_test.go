@@ -41,6 +41,46 @@ func TestStaticIPv4FillsDefaultNetmask(t *testing.T) {
 	}
 }
 
+func TestFirstUsableIPv4(t *testing.T) {
+	cases := []struct {
+		addr, mask, want string
+	}{
+		{"192.168.1.10", "255.255.255.0", "192.168.1.1"},
+		{"10.20.30.40", "255.255.0.0", "10.20.0.1"},
+		{"172.16.5.6", "255.255.255.252", "172.16.5.5"},
+		{"192.168.1.10", "255.0.255.0", ""},
+		{"192.168.1.10", "255.255.255.255", ""},
+		{"not-an-ip", "255.255.255.0", ""},
+		{"192.168.1.10", "", ""},
+	}
+	for _, tc := range cases {
+		if got := firstUsableIPv4(tc.addr, tc.mask); got != tc.want {
+			t.Errorf("firstUsableIPv4(%q, %q) = %q, want %q", tc.addr, tc.mask, got, tc.want)
+		}
+	}
+}
+
+func TestAutoFillGateway(t *testing.T) {
+	m := &Model{inputs: make([]textinput.Model, inCount), ipv4Method: 1, gatewayAuto: true}
+	m.inputs[inAddress].SetValue("192.168.1.50")
+	m.inputs[inNetmask].SetValue("255.255.255.0")
+
+	m.autoFillGateway()
+	if got := m.inputs[inGateway].Value(); got != "192.168.1.1" {
+		t.Fatalf("auto gateway = %q, want 192.168.1.1", got)
+	}
+
+	// A manually edited gateway must survive later address changes.
+	m.gatewayAuto = false
+	m.inputs[inGateway].SetValue("192.168.1.254")
+	m.inputs[inAddress].SetValue("10.0.0.50")
+	m.inputs[inNetmask].SetValue("255.255.255.0")
+	m.autoFillGateway()
+	if got := m.inputs[inGateway].Value(); got != "192.168.1.254" {
+		t.Fatalf("manual gateway was overwritten: %q", got)
+	}
+}
+
 func TestNormalizeBondForVLAN(t *testing.T) {
 	c := &interfaces.Connection{
 		Name: "bond0",

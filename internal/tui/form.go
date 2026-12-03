@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"encoding/binary"
 	"fmt"
+	"net"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -144,6 +146,11 @@ func (m *Model) startEditForm(c *interfaces.Connection, isNew bool, ctype interf
 	}
 	// New ethernet/vlan keep ipv4Method=disabled (3).
 
+	existingGW := ""
+	if c.IPv4 != nil {
+		existingGW = c.IPv4.GetOption("gateway")
+	}
+	m.gatewayAuto = strings.TrimSpace(existingGW) == ""
 	m.ipv6Method = 0
 	if c.IPv6 != nil {
 		switch c.IPv6.Method {
@@ -516,6 +523,7 @@ func (m Model) updateEditForm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if idx := inputIndex(m.formFocus); idx >= 0 {
+		prevGateway := m.inputs[inGateway].Value()
 		var cmd tea.Cmd
 		m.inputs[idx], cmd = m.inputs[idx].Update(msg)
 		if m.editType == interfaces.TypeVLAN && idx == inVLANID {
@@ -523,6 +531,14 @@ func (m Model) updateEditForm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.editType == interfaces.TypeBond && idx == inName {
 			m.refreshBondCandidates()
+		}
+		switch idx {
+		case inAddress, inNetmask:
+			m.autoFillGateway()
+		case inGateway:
+			if m.inputs[inGateway].Value() != prevGateway {
+				m.gatewayAuto = strings.TrimSpace(m.inputs[inGateway].Value()) == ""
+			}
 		}
 		return m, cmd
 	}
@@ -551,6 +567,7 @@ func (m *Model) toggleFocused(left bool) {
 			m.ipv4Method = (m.ipv4Method + 1) % len(ipv4Methods)
 		}
 		m.ensureDefaultNetmask()
+		m.autoFillGateway()
 	case fIPv6Method:
 		if left {
 			m.ipv6Method = (m.ipv6Method - 1 + len(ipv6Methods)) % len(ipv6Methods)
@@ -575,6 +592,46 @@ func (m *Model) ensureDefaultNetmask() {
 	if strings.TrimSpace(m.inputs[inNetmask].Value()) == "" {
 		m.inputs[inNetmask].SetValue("255.255.255.0")
 	}
+}
+
+// autoFillGateway sets the IPv4 gateway to the first usable address of the
+// network implied by the current address and netmask. Once the user edits the
+// gateway field it is treated as manual and no longer overwritten.
+func (m *Model) autoFillGateway() {
+	if m.ipv4Method != 1 || len(m.inputs) <= inGateway || !m.gatewayAuto {
+		return
+	}
+	gw := firstUsableIPv4(
+		strings.TrimSpace(m.inputs[inAddress].Value()),
+		strings.TrimSpace(m.inputs[inNetmask].Value()),
+	)
+	if gw == "" {
+		return
+	}
+	m.inputs[inGateway].SetValue(gw)
+}
+
+// firstUsableIPv4 returns network+1 for a valid IPv4 address and contiguous
+// netmask. It returns "" for invalid input and for /31 or /32 networks.
+func firstUsableIPv4(addr, netmask string) string {
+	ip := net.ParseIP(addr)
+	if ip == nil || ip.To4() == nil {
+		return ""
+	}
+	mip := net.ParseIP(netmask)
+	if mip == nil || mip.To4() == nil {
+		return ""
+	}
+	mask := net.IPMask(mip.To4())
+	ones, bits := mask.Size()
+	if bits != 32 || ones >= 31 {
+		return ""
+	}
+	network := ip.To4().Mask(mask)
+	v := binary.BigEndian.Uint32(network) + 1
+	out := make(net.IP, net.IPv4len)
+	binary.BigEndian.PutUint32(out, v)
+	return out.String()
 }
 
 func (m Model) viewEditForm() string {

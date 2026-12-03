@@ -94,6 +94,9 @@ type Model struct {
 	ipv4Method  int
 	ipv6Method  int
 	bondModeIdx int
+	// gatewayAuto is true while the IPv4 gateway is auto-derived from the
+	// address/netmask. Editing the gateway field switches it to manual.
+	gatewayAuto bool
 
 	// Bond slave picker (checklist of UP / already-selected NICs).
 	bondCandidates []string

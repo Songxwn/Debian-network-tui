@@ -25,7 +25,7 @@ All UI text is English so it works on minimal installs without CJK fonts.
 - VLAN on ethernet **or on bond** (`bond0.100` with `vlan-raw-device bond0`)
 - When adding a bond, optionally create its VLAN sub-interface in the same step (`bond0.<id>`): IP settings apply to the VLAN, the bond stays `inet manual`, and both are set to auto-start
 - Bond: slaves, mode (default `active-backup`; 802.3ad / … available), miimon, LACP rate; slaves auto-written as `manual` + `bond-master`
-- IPv4: `dhcp` / `static` / `manual` / disabled; picking `static` auto-fills `255.255.255.0` when the netmask is empty
+- IPv4: `dhcp` / `static` / `manual` / disabled; picking `static` auto-fills `255.255.255.0` when the netmask is empty, and the gateway defaults to the first usable address of the network (editable; manual values are not overwritten)
 - IPv6: `disabled` / `dhcp` / `static` / `auto` (`manual` + `accept_ra 1`)
 - DNS via dedicated editor for `/etc/resolv.conf` (nameservers + search)
 - One-click overwrite of `/etc/resolv.conf` from a local file next to the binary; BOM, CR, tabs, non-ASCII and stray characters are removed automatically
@@ -51,8 +51,8 @@ Get binaries and the setup ISO from [GitHub Releases](https://github.com/Songxwn
 
 ```bash
 # amd64 tarball
-tar -xzf debian-network-tui-v0.3.22-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.22-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.23-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.23-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -65,7 +65,7 @@ Each release also publishes `debian-network-tui-<version>.iso` containing:
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.22.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.23.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # Edit /root/dntui-setup/root.pub and add ifenslave_*.deb + vlan_*.deb + net-tools_*.deb, then:

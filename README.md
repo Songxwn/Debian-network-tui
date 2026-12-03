@@ -25,7 +25,7 @@
 - Bond：从已 UP 网卡勾选 slaves，支持模式 / miimon / LACP（默认 `active-backup`）；自动为 slave 写入 `manual` + `bond-master`
 - VLAN：从已 UP 网卡/bond 选择 Parent，VLAN ID 范围 **2–4094**
 - 新增 Bond 时可同时创建其上的 VLAN 子网卡（`bond0.<id>`）：IP 配在 VLAN 上，Bond 为 `inet manual`，两者都 `auto` 启动
-- IPv4：`dhcp` / `static` / `manual` / disabled（新建默认 disabled）；选 `static` 时若掩码为空自动填入 `255.255.255.0`
+- IPv4：`dhcp` / `static` / `manual` / disabled（新建默认 disabled）；选 `static` 时若掩码为空自动填入 `255.255.255.0`，网关按 IP+掩码自动填为网段第一个可用地址（可手动改，改后不再自动覆盖）
 - IPv6：`disabled` / `dhcp` / `static` / `auto`
 - 独立编辑 DNS：`/etc/resolv.conf`
 - 一键用本地配置文件覆盖 `/etc/resolv.conf`；自动清理 BOM、CR、制表符、非 ASCII 及非法字符
@@ -56,8 +56,8 @@
 
 ```bash
 # amd64 示例（版本号按 Release 实际修改）
-tar -xzf debian-network-tui-v0.3.22-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.22-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.23-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.23-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -70,7 +70,7 @@ sudo install -m 755 debian-network-tui-v0.3.22-linux-amd64 /usr/local/bin/debian
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.22.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.23.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # 编辑 /root/dntui-setup/root.pub，并放入 ifenslave_*.deb + vlan_*.deb + net-tools_*.deb，然后：
