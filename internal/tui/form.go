@@ -955,6 +955,9 @@ func (m *Model) backFromConfirm(yes bool) tea.Cmd {
 		case confirmOneShot:
 			m.screen = screenMenu
 			m.pendingBoot = nil
+		case confirmActivateAllDown:
+			m.screen = screenEditList
+			m.pendingUp = nil
 		default:
 			m.screen = screenMenu
 		}
@@ -1134,6 +1137,30 @@ func (m *Model) backFromConfirm(yes bool) tea.Cmd {
 		m.bootErr = nil
 		m.screen = screenBootLog
 		return bootStepCmd(m.pendingBoot, bootstrap.StepDNS)
+	case confirmActivateAllDown:
+		if len(m.pendingUp) == 0 {
+			m.showMsg("Nothing to do", "No DOWN interfaces were staged.", screenEditList)
+			return nil
+		}
+		conns := make([]*interfaces.Connection, 0, len(m.pendingUp))
+		names := make([]string, 0, len(m.pendingUp))
+		for _, it := range m.pendingUp {
+			conns = append(conns, it.conn)
+			names = append(names, it.conn.Name)
+		}
+		m.pendingUp = nil
+		if err := m.file.SaveConnections(conns); err != nil {
+			m.showMsg("Activate all failed", err.Error(), screenEditList)
+			return nil
+		}
+		title := "Activated DOWN interfaces"
+		tail := "\nNetworking service restarted."
+		if err := netdev.ReloadNetworking(); err != nil {
+			title = "Configured (restart failed)"
+			tail = fmt.Sprintf("\nNetworking restart failed: %v\nUse \"Restart networking\" to retry.", err)
+		}
+		m.reload()
+		m.showMsg(title, fmt.Sprintf("Auto-start config written for %d interface(s):\n%s\nBackup created.%s", len(names), strings.Join(names, " "), tail), screenEditList)
 	}
 	return nil
 }
@@ -1226,6 +1253,17 @@ func (m Model) viewConfirm() string {
 		}
 		text = "Run ONE-SHOT setup?\n\n" + summary +
 			"\n\nThis will modify DNS, apt sources, install packages,\nand configure SSH. Backups are created where applicable.\nLive logs will be shown on the next screen."
+	case confirmActivateAllDown:
+		var lines []string
+		for _, it := range m.pendingUp {
+			if it.create {
+				lines = append(lines, fmt.Sprintf("%s — new auto + iface %s inet manual", it.conn.Name, it.conn.Name))
+			} else {
+				lines = append(lines, it.conn.Name+" — add auto")
+			}
+		}
+		text = fmt.Sprintf("Enable auto-start for %d DOWN interface(s)?\n\n%s\n\nNetworking will be restarted afterwards.\nThis may interrupt SSH / network connectivity.",
+			len(m.pendingUp), strings.Join(lines, "\n"))
 	}
 	return sectionStyle.Render("Confirm") + "\n\n" + itemStyle.Render(text) + "\n\n" +
 		selectedStyle.Render("  [y] Yes    [n] No")

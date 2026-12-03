@@ -48,7 +48,14 @@ const (
 	confirmApplyDNSFile
 	confirmSetupSSH
 	confirmOneShot
+	confirmActivateAllDown
 )
+
+// downActivation is a staged auto-start fix for one DOWN interface.
+type downActivation struct {
+	conn   *interfaces.Connection
+	create bool // true when the connection is newly created
+}
 
 // Options controls optional runtime behaviour, loaded from debian-network-tui.conf.
 type Options struct {
@@ -75,8 +82,10 @@ type Model struct {
 	devices  []netdev.Device
 	editConn *interfaces.Connection
 	editNew  bool
-	editType interfaces.ConnType
-	inputs   []textinput.Model
+
+	pendingUp []downActivation
+	editType  interfaces.ConnType
+	inputs    []textinput.Model
 
 	autoOn      bool
 	hotplugOn   bool
@@ -294,7 +303,7 @@ func (m Model) View() string {
 func (m Model) viewFooter() string {
 	hints := map[screen]string{
 		screenMenu:       "Up/Down select  Enter confirm  q quit",
-		screenEditList:   "Up/Down select  Enter edit  a add  d delete  Esc back",
+		screenEditList:   "Up/Down select  Enter edit  a add  d delete  u activate all down  Esc back",
 		screenAddType:    "Up/Down select  Enter confirm  Esc back",
 		screenEditForm:   "Tab next field  Space toggle  Left/Right change  Ctrl+S save  Esc cancel",
 		screenDNS:        "Tab next field  Ctrl+S save  Esc cancel",
@@ -491,6 +500,15 @@ func (m Model) updateEditList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.confirm = confirmDelete
 		m.confirmN = c.Name
 		m.screen = screenConfirm
+	case "u":
+		plan := m.downActivationPlan()
+		if len(plan) == 0 {
+			m.status = "No DOWN interfaces need auto-start config"
+			return m, nil
+		}
+		m.pendingUp = plan
+		m.confirm = confirmActivateAllDown
+		m.screen = screenConfirm
 	case "enter", " ":
 		if len(m.conns) == 0 {
 			m.addTypeIdx = 0
@@ -507,6 +525,56 @@ func (m Model) updateEditList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.startEditForm(cloneConn(c), false, c.Type())
 	}
 	return m, nil
+}
+
+// downActivationPlan stages auto-start config for DOWN plain ethernet NICs.
+// Loopback, interfaces already up, bond/VLAN/bridge devices, bond slaves and
+// connections that already auto-start are skipped.
+func (m Model) downActivationPlan() []downActivation {
+	var plan []downActivation
+	for _, d := range m.devices {
+		if d.IsLoop || d.Name == "" || strings.EqualFold(d.State, "up") || netdev.IsUp(d.Name) {
+			continue
+		}
+		if d.Kind != "" && d.Kind != "ethernet" {
+			continue
+		}
+		c := m.connByName(d.Name)
+		if c != nil && c.Configured() {
+			if c.Type() != interfaces.TypeEthernet || hasBondMaster(c) || c.Auto {
+				continue
+			}
+			cp := cloneConn(c)
+			cp.Auto = true
+			plan = append(plan, downActivation{conn: cp})
+			continue
+		}
+		nc := interfaces.NewConnection(d.Name)
+		nc.Auto = true
+		nc.AllowHotplug = false
+		nc.EnsureIPv4(interfaces.MethodManual)
+		plan = append(plan, downActivation{conn: nc, create: true})
+	}
+	return plan
+}
+
+func (m Model) connByName(name string) *interfaces.Connection {
+	for _, c := range m.conns {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func hasBondMaster(c *interfaces.Connection) bool {
+	if c == nil {
+		return false
+	}
+	if c.IPv4 != nil && c.IPv4.GetOption("bond-master") != "" {
+		return true
+	}
+	return c.IPv6 != nil && c.IPv6.GetOption("bond-master") != ""
 }
 
 func (m Model) viewEditList() string {

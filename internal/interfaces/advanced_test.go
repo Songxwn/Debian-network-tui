@@ -133,6 +133,62 @@ iface lo inet loopback
 	}
 }
 
+func TestSaveConnectionsBatch(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "interfaces")
+	base := `auto lo
+iface lo inet loopback
+
+auto eth0
+iface eth0 inet dhcp
+`
+	if err := os.WriteFile(path, []byte(base), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := interfaces.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	eth0 := f.FindConnection("eth0")
+	if eth0 == nil {
+		t.Fatal("eth0 not found")
+	}
+	eth0.Auto = true
+	eth1 := interfaces.NewConnection("eth1")
+	eth1.Auto = true
+	eth1.AllowHotplug = false
+	eth1.EnsureIPv4(interfaces.MethodManual)
+
+	if err := f.SaveConnections([]*interfaces.Connection{eth0, eth1}); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if n := strings.Count(text, "iface eth0 inet dhcp"); n != 1 {
+		t.Fatalf("eth0 stanza written %d times\n%s", n, text)
+	}
+	if n := strings.Count(text, "auto eth0"); n != 1 {
+		t.Fatalf("auto eth0 written %d times\n%s", n, text)
+	}
+	for _, want := range []string{"auto eth1", "iface eth1 inet manual"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("rendered config missing %q\n%s", want, text)
+		}
+	}
+	baks, err := filepath.Glob(path + ".bak.*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(baks) != 1 {
+		t.Fatalf("expected one backup for a batch save, got %d", len(baks))
+	}
+}
+
 func TestClearAllConnections(t *testing.T) {
 	dir := t.TempDir()
 	drop := filepath.Join(dir, "interfaces.d")

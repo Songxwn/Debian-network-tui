@@ -33,6 +33,7 @@ All UI text is English so it works on minimal installs without CJK fonts.
 - Activate / deactivate via `ifup` / `ifdown`
 - Automatic backup before save
 - Automatic networking restart after a connection save, on by default (config file / env var can disable)
+- `u` in the connection list: enable auto-start for all DOWN plain ethernet NICs (unconfigured ones get `inet manual`) and restart networking
 
 No NetworkManager dependency — suitable for servers and minimal installs.
 
@@ -48,8 +49,8 @@ Get binaries and the setup ISO from [GitHub Releases](https://github.com/Songxwn
 
 ```bash
 # amd64 tarball
-tar -xzf debian-network-tui-v0.3.17-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.17-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.18-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.18-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -62,7 +63,7 @@ Each release also publishes `debian-network-tui-<version>.iso` containing:
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.17.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.18.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # Edit /root/dntui-setup/root.pub and add ifenslave_*.deb + vlan_*.deb + net-tools_*.deb, then:
@@ -124,7 +125,7 @@ When enabled (default), the main menu footer shows `auto-restart on save`.
 | Screen       | Keys |
 |--------------|------|
 | Main menu    | `Up/Down` select, `Enter` confirm, `q` quit |
-| Connection list | `a` add, `d` delete, `Enter` edit, `Esc` back |
+| Connection list | `a` add, `d` delete, `Enter` edit, `u` activate all DOWN NICs, `Esc` back |
 | Edit form    | `Tab` next field, `Space` select/toggle (VLAN parent / bond slaves), `Left/Right` change, `Ctrl+S` save, `Esc` cancel |
 | Confirm      | `y` / `n` |
 

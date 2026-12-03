@@ -38,6 +38,7 @@
 - 配置 SSH：安装 openssh-server、允许 root 密钥登录、导入公钥
 - 保存前自动备份
 - 默认：保存连接后自动重启网络服务（可用配置文件 / 环境变量关闭）
+- 连接列表按 `u`：为所有 DOWN 的普通以太网卡补全 `auto` 配置（未配置的写 `inet manual`）并重启网络
 
 不依赖 NetworkManager，适合服务器与最小化安装。
 
@@ -53,8 +54,8 @@
 
 ```bash
 # amd64 示例（版本号按 Release 实际修改）
-tar -xzf debian-network-tui-v0.3.17-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.17-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.18-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.18-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -67,7 +68,7 @@ sudo install -m 755 debian-network-tui-v0.3.17-linux-amd64 /usr/local/bin/debian
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.17.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.18.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # 编辑 /root/dntui-setup/root.pub，并放入 ifenslave_*.deb + vlan_*.deb + net-tools_*.deb，然后：
@@ -128,7 +129,7 @@ AutoRestartNetworking=true
 | 界面 | 按键 |
 |------|------|
 | 主菜单 | `↑/↓` 选择，`Enter` 确认，`q` 退出 |
-| 连接列表 | `a` 新建，`d` 删除，`Enter` 编辑，`Esc` 返回 |
+| 连接列表 | `a` 新建，`d` 删除，`Enter` 编辑，`u` 一键激活所有 DOWN 网卡，`Esc` 返回 |
 | 编辑表单 | `Tab` 切换，`Space` 勾选（VLAN Parent / Bond slaves），`←/→` 改选项，`Ctrl+S` 保存，`Esc` 取消 |
 | 确认框 | `y` / `n` |
 

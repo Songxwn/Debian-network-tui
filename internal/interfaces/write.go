@@ -16,8 +16,26 @@ func (f *File) SaveConnection(conn *Connection) error {
 	if conn == nil || conn.Name == "" {
 		return fmt.Errorf("invalid connection")
 	}
-	f.applyConnection(conn)
-	if conn.Type() == TypeBond {
+	return f.SaveConnections([]*Connection{conn})
+}
+
+// SaveConnections writes/updates several connections in one pass: the file is
+// rewritten once and a single backup is created. Bond slave stanzas
+// (inet manual + bond-master) are written for every bond in conns.
+func (f *File) SaveConnections(conns []*Connection) error {
+	if len(conns) == 0 {
+		return fmt.Errorf("no connections to save")
+	}
+	for _, conn := range conns {
+		if conn == nil || conn.Name == "" {
+			return fmt.Errorf("invalid connection")
+		}
+	}
+	for _, conn := range conns {
+		f.applyConnection(conn)
+		if conn.Type() != TypeBond {
+			continue
+		}
 		for _, slave := range conn.BondSlaves() {
 			slaveConn := &Connection{
 				Name: slave,
