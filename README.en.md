@@ -32,6 +32,7 @@ All UI text is English so it works on minimal installs without CJK fonts.
 - `auto` and `allow-hotplug` toggles
 - Activate / deactivate via `ifup` / `ifdown`
 - Automatic backup before save
+- Automatic networking restart after a connection save, on by default (config file / env var can disable)
 
 No NetworkManager dependency — suitable for servers and minimal installs.
 
@@ -47,8 +48,8 @@ Get binaries and the setup ISO from [GitHub Releases](https://github.com/Songxwn
 
 ```bash
 # amd64 tarball
-tar -xzf debian-network-tui-v0.3.16-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.16-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.17-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.17-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -56,12 +57,12 @@ sudo install -m 755 debian-network-tui-v0.3.16-linux-amd64 /usr/local/bin/debian
 Each release also publishes `debian-network-tui-<version>.iso` containing:
 
 - `debian-network-tui` (linux amd64) plus other arches under `bin/`
-- Example configs: `resolv.conf`, `sources.list`, `ssh-root.conf`, `root.pub`
+- Example configs: `resolv.conf`, `sources.list`, `ssh-root.conf`, `root.pub`, `debian-network-tui.conf`
 - `packages/README.txt` — where to put `ifenslave` / `vlan` / `net-tools` `.deb` files
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.16.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.17.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # Edit /root/dntui-setup/root.pub and add ifenslave_*.deb + vlan_*.deb + net-tools_*.deb, then:
@@ -99,6 +100,24 @@ Override config path (for testing):
 ```bash
 sudo INTERFACES_FILE=/tmp/interfaces debian-network-tui
 ```
+
+### Settings file (optional)
+
+Place `debian-network-tui.conf` next to the binary (same directory as the executable):
+
+```ini
+# Restart networking automatically after saving a connection (default true)
+AutoRestartNetworking=true
+```
+
+- **On by default**: run `systemctl restart networking` after every connection save
+- Set `false` to disable; apply changes manually via **Activate a connection** or **Restart networking**
+- Key names are case-insensitive (`AutoRestartNetworking` / `auto_restart_networking`)
+- Accepted booleans: `true/false`, `yes/no`, `on/off`, `1/0`
+- Environment override wins: `AUTO_RESTART_NETWORKING=0 sudo debian-network-tui` (disable for one run)
+- Example: `examples/debian-network-tui.conf`
+
+When enabled (default), the main menu footer shows `auto-restart on save`.
 
 ### Key bindings
 

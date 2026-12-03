@@ -37,6 +37,7 @@
 - 清空 / 应用 apt 源（从程序目录读取配置文件）
 - 配置 SSH：安装 openssh-server、允许 root 密钥登录、导入公钥
 - 保存前自动备份
+- 默认：保存连接后自动重启网络服务（可用配置文件 / 环境变量关闭）
 
 不依赖 NetworkManager，适合服务器与最小化安装。
 
@@ -52,8 +53,8 @@
 
 ```bash
 # amd64 示例（版本号按 Release 实际修改）
-tar -xzf debian-network-tui-v0.3.16-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.16-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.17-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.17-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -61,12 +62,12 @@ sudo install -m 755 debian-network-tui-v0.3.16-linux-amd64 /usr/local/bin/debian
 每个 Release 还会发布 `debian-network-tui-<version>.iso`，内含：
 
 - `debian-network-tui`（linux amd64）及其它架构（`bin/`）
-- 示例配置：`resolv.conf`、`sources.list`、`ssh-root.conf`、`root.pub`
+- 示例配置：`resolv.conf`、`sources.list`、`ssh-root.conf`、`root.pub`、`debian-network-tui.conf`
 - `packages/README.txt` — 说明如何放入 `ifenslave` / `vlan` / `net-tools` 的 `.deb`
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.16.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.17.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # 编辑 /root/dntui-setup/root.pub，并放入 ifenslave_*.deb + vlan_*.deb + net-tools_*.deb，然后：
@@ -103,6 +104,24 @@ sudo debian-network-tui
 sudo INTERFACES_FILE=/tmp/interfaces debian-network-tui
 sudo RESOLV_CONF=/tmp/resolv.conf debian-network-tui
 ```
+
+### 设置文件（可选）
+
+在程序目录（与二进制同目录）放 `debian-network-tui.conf`：
+
+```ini
+# 保存连接配置后自动重启网络服务（默认 true）
+AutoRestartNetworking=true
+```
+
+- **默认开启**：每次保存连接后自动执行 `systemctl restart networking`
+- 设为 `false` 可关闭，保存后改为手动「Activate a connection」或「Restart networking」
+- 键名不区分大小写，`AutoRestartNetworking` / `auto_restart_networking` 均可
+- 布尔值支持 `true/false`、`yes/no`、`on/off`、`1/0`
+- 环境变量优先：`AUTO_RESTART_NETWORKING=0 sudo debian-network-tui`（临时关闭）
+- 示例：`examples/debian-network-tui.conf`
+
+开启时（默认）主菜单底部会显示 `auto-restart on save` 提示。
 
 ### 快捷键
 

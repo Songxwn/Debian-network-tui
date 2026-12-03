@@ -7,6 +7,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/debian-network-tui/debian-network-tui/internal/appconf"
+	"github.com/debian-network-tui/debian-network-tui/internal/packages"
 	"github.com/debian-network-tui/debian-network-tui/internal/tui"
 )
 
@@ -28,7 +30,16 @@ func main() {
 		cfgPath = v
 	}
 
-	m := tui.New(cfgPath)
+	opts := tui.Options{AutoRestartNetworking: appconf.DefaultAutoRestartNetworking}
+	if dir, err := packages.SelfDir(); err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
+	} else if cfg, err := appconf.Load(dir); err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
+	} else {
+		opts.AutoRestartNetworking = cfg.AutoRestartNetworking
+	}
+
+	m := tui.New(cfgPath, opts)
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Fatal error: %v\n", err)

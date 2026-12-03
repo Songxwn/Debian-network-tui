@@ -706,7 +706,11 @@ func (m Model) viewEditForm() string {
 	b.WriteString(row(fV6Address, "Address", m.inputs[inV6Address].View()))
 	b.WriteString(row(fV6Gateway, "Gateway", m.inputs[inV6Gateway].View()))
 	b.WriteString("\n")
-	b.WriteString(subtleStyle.Render("  Ctrl+S to save (backup created automatically)") + "\n")
+	hint := "  Ctrl+S to save (backup created automatically)"
+	if m.opts.AutoRestartNetworking {
+		hint += " + restart networking"
+	}
+	b.WriteString(subtleStyle.Render(hint) + "\n")
 	return b.String()
 }
 
@@ -980,8 +984,18 @@ func (m *Model) backFromConfirm(yes bool) tea.Cmd {
 		if c.Type() == interfaces.TypeBond {
 			extra = "\nSlave interfaces were set to manual + bond-master."
 		}
+		title := "Saved"
+		tail := "\nUse \"Activate a connection\" or \"Restart networking\" to apply."
+		if m.opts.AutoRestartNetworking {
+			if err := netdev.ReloadNetworking(); err != nil {
+				title = "Saved (restart failed)"
+				tail = fmt.Sprintf("\nNetworking restart failed: %v\nUse \"Restart networking\" to retry.", err)
+			} else {
+				tail = "\nNetworking service restarted automatically."
+			}
+		}
 		m.reload()
-		m.showMsg("Saved", fmt.Sprintf("Connection %s written to %s\nOriginal file was backed up.%s\nUse \"Activate a connection\" or \"Restart networking\" to apply.", c.Name, m.cfgPath, extra), screenEditList)
+		m.showMsg(title, fmt.Sprintf("Connection %s written to %s\nOriginal file was backed up.%s%s", c.Name, m.cfgPath, extra, tail), screenEditList)
 	case confirmActivate:
 		if err := netdev.IfUp(name); err != nil {
 			m.showMsg("Activate failed", err.Error(), screenActivate)
@@ -1147,6 +1161,9 @@ func (m Model) viewConfirm() string {
 		text = fmt.Sprintf("Delete connection %q?\nRelated stanzas will be removed from %s.", m.confirmN, m.cfgPath)
 	case confirmSave:
 		text = fmt.Sprintf("Save to %s?\nA backup will be created first.", m.cfgPath)
+		if m.opts.AutoRestartNetworking {
+			text += "\nNetworking service will be restarted automatically."
+		}
 	case confirmActivate:
 		text = fmt.Sprintf("Run ifup %s?", m.confirmN)
 	case confirmDeactivate:

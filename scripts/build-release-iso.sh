@@ -35,6 +35,7 @@ cp "${ROOT}/examples/resolv.conf" "${ISO_ROOT}/resolv.conf"
 cp "${ROOT}/examples/sources.list" "${ISO_ROOT}/sources.list"
 cp "${ROOT}/examples/ssh-root.conf" "${ISO_ROOT}/ssh-root.conf"
 cp "${ROOT}/examples/root.pub" "${ISO_ROOT}/root.pub"
+cp "${ROOT}/examples/debian-network-tui.conf" "${ISO_ROOT}/debian-network-tui.conf"
 
 cat > "${ISO_ROOT}/packages/README.txt" <<'EOF'
 Place local .deb packages here when preparing a custom ISO or working directory:
@@ -67,6 +68,7 @@ Contents
   sources.list         APT sources template
   ssh-root.conf        Points to root.pub
   root.pub             REPLACE with your real OpenSSH public key
+  debian-network-tui.conf  Optional settings (e.g. AutoRestartNetworking)
   packages/            Drop ifenslave/vlan/net-tools .deb here (see packages/README.txt)
 
 Quick start (Debian)

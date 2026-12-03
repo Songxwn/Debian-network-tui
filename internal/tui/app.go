@@ -50,9 +50,16 @@ const (
 	confirmOneShot
 )
 
+// Options controls optional runtime behaviour, loaded from debian-network-tui.conf.
+type Options struct {
+	// AutoRestartNetworking restarts the networking service after a connection save.
+	AutoRestartNetworking bool
+}
+
 // Model is the root Bubble Tea model.
 type Model struct {
 	cfgPath string
+	opts    Options
 	file    *interfaces.File
 	screen  screen
 	width   int
@@ -160,9 +167,10 @@ var bondModes = []string{
 	"balance-alb",
 }
 
-func New(cfgPath string) Model {
+func New(cfgPath string, opts Options) Model {
 	m := Model{
 		cfgPath: cfgPath,
+		opts:    opts,
 		screen:  screenMenu,
 	}
 	m.reload()
@@ -299,6 +307,9 @@ func (m Model) viewFooter() string {
 	h := hints[m.screen]
 	path := subtleStyle.Render(m.cfgPath)
 	devHint := subtleStyle.Render(fmt.Sprintf("%d system interfaces", len(m.devices)))
+	if m.opts.AutoRestartNetworking {
+		devHint += subtleStyle.Render("  ·  auto-restart on save")
+	}
 	return footerStyle.Render(h) + "\n" + path + "  " + devHint
 }
 
