@@ -21,15 +21,18 @@ func TestNewBondDefaultsToActiveBackup(t *testing.T) {
 }
 
 func TestStaticIPv4FillsDefaultNetmask(t *testing.T) {
-	m := &Model{inputs: make([]textinput.Model, inCount)}
+	m := &Model{inputs: make([]textinput.Model, inCount), formFocus: fIPv4Method}
 	m.ipv4Method = 0 // dhcp
 
 	m.toggleFocused(false) // dhcp -> static
+	if m.ipv4Method != 1 {
+		t.Fatalf("ipv4Method = %d, want static (1)", m.ipv4Method)
+	}
 	if got := m.inputs[inNetmask].Value(); got != "255.255.255.0" {
 		t.Fatalf("default netmask = %q, want 255.255.255.0", got)
 	}
 
-	m2 := &Model{inputs: make([]textinput.Model, inCount)}
+	m2 := &Model{inputs: make([]textinput.Model, inCount), formFocus: fIPv4Method}
 	m2.ipv4Method = 0
 	m2.inputs[inNetmask].SetValue("255.255.0.0")
 	m2.toggleFocused(false)
