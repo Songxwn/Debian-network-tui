@@ -137,10 +137,13 @@ func (p *Plan) ExecuteStep(step int) (lines []string, nextStep int, err error) {
 	case StepDNS:
 		lines = append(lines, fmt.Sprintf("==> [1/%d] Overwrite DNS", StepCount))
 		lines = append(lines, fmt.Sprintf("    %s → %s", p.DNSSrc, p.DNSDest))
-		bak, e := resolvconf.OverwriteFromFile(p.DNSSrc, p.DNSDest)
+		bak, cleaned, e := resolvconf.OverwriteFromFile(p.DNSSrc, p.DNSDest)
 		if e != nil {
 			lines = append(lines, "    FAIL: "+e.Error())
 			return lines, step, e
+		}
+		if cleaned {
+			lines = append(lines, "    sanitized: special characters removed")
 		}
 		if bak != "" {
 			lines = append(lines, "    backup: "+bak)

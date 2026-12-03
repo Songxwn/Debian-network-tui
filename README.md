@@ -28,7 +28,8 @@
 - IPv4：`dhcp` / `static` / `manual` / disabled（新建默认 disabled）；选 `static` 时若掩码为空自动填入 `255.255.255.0`
 - IPv6：`disabled` / `dhcp` / `static` / `auto`
 - 独立编辑 DNS：`/etc/resolv.conf`
-- 一键用本地配置文件覆盖 `/etc/resolv.conf`
+- 一键用本地配置文件覆盖 `/etc/resolv.conf`；自动清理 BOM、CR、制表符、非 ASCII 及非法字符
+- 启动时自动检查 `ifenslave` / `vlan` / `net-tools`，缺失则优先用同目录 `.deb`，否则用 `apt-get` 自动安装
 - 一键执行：覆盖 DNS + 清空/应用 apt 源 + 安装 ifenslave/vlan/net-tools + 配置 SSH（带实时日志）
 - `auto`、`allow-hotplug`
 - 激活 / 停用：`ifup` / `ifdown`
@@ -55,8 +56,8 @@
 
 ```bash
 # amd64 示例（版本号按 Release 实际修改）
-tar -xzf debian-network-tui-v0.3.21-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.21-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.22-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.22-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -69,7 +70,7 @@ sudo install -m 755 debian-network-tui-v0.3.21-linux-amd64 /usr/local/bin/debian
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.21.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.22.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # 编辑 /root/dntui-setup/root.pub，并放入 ifenslave_*.deb + vlan_*.deb + net-tools_*.deb，然后：

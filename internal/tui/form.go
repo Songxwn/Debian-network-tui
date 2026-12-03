@@ -1202,12 +1202,15 @@ func (m *Model) backFromConfirm(yes bool) tea.Cmd {
 			return nil
 		}
 		src := files[0]
-		bak, err := resolvconf.OverwriteFromFile(src, dest)
+		bak, cleaned, err := resolvconf.OverwriteFromFile(src, dest)
 		if err != nil {
 			m.showMsg("Apply DNS failed", err.Error(), screenMenu)
 			return nil
 		}
 		extra := fmt.Sprintf("Source: %s\nDest: %s", src, dest)
+		if cleaned {
+			extra += "\nSpecial characters were removed automatically."
+		}
 		if bak != "" {
 			extra += "\nBackup: " + bak
 		}

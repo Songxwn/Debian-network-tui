@@ -2,7 +2,9 @@ package resolvconf
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -41,7 +43,14 @@ func Load(path string) (*Config, error) {
 	}
 	defer f.Close()
 
-	sc := bufio.NewScanner(f)
+	if err := parse(c, f); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func parse(c *Config, r io.Reader) error {
+	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
@@ -63,7 +72,15 @@ func Load(path string) (*Config, error) {
 			}
 		}
 	}
-	return c, sc.Err()
+	return sc.Err()
+}
+
+func parseBytes(data []byte) (*Config, error) {
+	c := &Config{}
+	if err := parse(c, bytes.NewReader(data)); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // Validate checks nameserver addresses.
@@ -204,52 +221,174 @@ func FindLocalConfigs(dir string) ([]string, error) {
 	return out, nil
 }
 
-// OverwriteFromFile replaces dest with the exact contents of src (after backup).
-// Symlinks at dest are removed so a regular file is written.
-func OverwriteFromFile(src, dest string) (backupPath string, err error) {
+// Sanitize removes characters that commonly break resolv.conf when a file is
+// copied from a browser or Windows: UTF-8 BOM, CR, tabs, control characters
+// and non-ASCII text. Nameserver/search tokens are rebuilt from safe
+// characters, and nameserver lines that are still invalid are dropped.
+// The boolean reports whether the content changed.
+func Sanitize(data []byte) ([]byte, bool) {
+	original := data
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+
+	var b bytes.Buffer
+	changed := len(data) != len(original)
+	for _, r := range string(data) {
+		switch {
+		case r == '\n':
+			b.WriteByte('\n')
+		case r == '\r':
+			changed = true
+		case r == '\t':
+			b.WriteByte(' ')
+			changed = true
+		case r < 0x20 || r == 0x7F || r > 0x7E:
+			changed = true
+		default:
+			b.WriteRune(r)
+		}
+	}
+
+	lines := strings.Split(b.String(), "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		cleaned, keep := sanitizeLine(line)
+		if cleaned != line {
+			changed = true
+		}
+		if keep {
+			out = append(out, cleaned)
+		}
+	}
+	if !changed {
+		return original, false
+	}
+	return []byte(strings.Join(out, "\n")), true
+}
+
+func sanitizeLine(line string) (string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
+		return line, true
+	}
+	fields := strings.Fields(line)
+	if len(fields) < 2 {
+		return line, true
+	}
+	switch strings.ToLower(fields[0]) {
+	case "nameserver":
+		tok := sanitizeNameserver(fields[1])
+		if tok == "" {
+			return "", false
+		}
+		return "nameserver " + tok, true
+	case "search", "domain":
+		var parts []string
+		for _, f := range fields[1:] {
+			if p := sanitizeDomainToken(f); p != "" {
+				parts = append(parts, p)
+			}
+		}
+		if len(parts) == 0 {
+			return "", false
+		}
+		return strings.ToLower(fields[0]) + " " + strings.Join(parts, " "), true
+	}
+	return line, true
+}
+
+func sanitizeNameserver(tok string) string {
+	tok = strings.TrimSpace(tok)
+	if i := strings.IndexAny(tok, "#;"); i >= 0 {
+		tok = tok[:i]
+	}
+	var b strings.Builder
+	for _, r := range tok {
+		if isNameserverRune(r) {
+			b.WriteRune(r)
+		}
+	}
+	tok = b.String()
+	if tok == "" {
+		return ""
+	}
+	ip := tok
+	if i := strings.IndexByte(tok, '%'); i >= 0 {
+		ip = tok[:i] // strip IPv6 zone for validation
+	}
+	if net.ParseIP(ip) == nil {
+		return ""
+	}
+	return tok
+}
+
+func isNameserverRune(r rune) bool {
+	return (r >= '0' && r <= '9') ||
+		(r >= 'a' && r <= 'z') ||
+		(r >= 'A' && r <= 'Z') ||
+		r == '.' || r == ':' || r == '%' || r == '_' || r == '-'
+}
+
+func sanitizeDomainToken(tok string) string {
+	var b strings.Builder
+	for _, r := range tok {
+		if (r >= '0' && r <= '9') ||
+			(r >= 'a' && r <= 'z') ||
+			(r >= 'A' && r <= 'Z') ||
+			r == '.' || r == '-' || r == '_' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// OverwriteFromFile replaces dest with src after sanitizing it and creating a
+// backup. Symlinks at dest are removed so a regular file is written. The
+// cleaned boolean reports whether special characters had to be removed.
+func OverwriteFromFile(src, dest string) (backupPath string, cleaned bool, err error) {
 	if dest == "" {
 		dest = DefaultPath
 	}
 	data, err := os.ReadFile(src)
 	if err != nil {
-		return "", fmt.Errorf("read %s: %w", src, err)
+		return "", false, fmt.Errorf("read %s: %w", src, err)
 	}
+	data, cleaned = Sanitize(data)
 	if len(strings.TrimSpace(string(data))) == 0 {
-		return "", fmt.Errorf("%s is empty", src)
+		return "", cleaned, fmt.Errorf("%s is empty", src)
 	}
-	// Light validation: at least one nameserver line if the file looks like resolv.conf.
-	cfg, loadErr := Load(src)
+	// Light validation: at least one valid nameserver line remains.
+	cfg, loadErr := parseBytes(data)
 	if loadErr == nil && len(cfg.Nameservers) == 0 {
-		return "", fmt.Errorf("%s has no nameserver lines", src)
+		return "", cleaned, fmt.Errorf("%s has no valid nameserver lines", src)
 	}
 
 	bak, err := backupTo(dest)
 	if err != nil {
-		return "", err
+		return "", cleaned, err
 	}
 	if fi, err := os.Lstat(dest); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		if err := os.Remove(dest); err != nil {
-			return bak, fmt.Errorf("remove symlink %s: %w", dest, err)
+			return bak, cleaned, fmt.Errorf("remove symlink %s: %w", dest, err)
 		}
 	}
 	dir := filepath.Dir(dest)
 	tmp, err := os.CreateTemp(dir, ".resolv.conf-*.tmp")
 	if err != nil {
-		return bak, fmt.Errorf("create temp file: %w", err)
+		return bak, cleaned, fmt.Errorf("create temp file: %w", err)
 	}
 	tmpName := tmp.Name()
 	defer func() { _ = os.Remove(tmpName) }()
 
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
-		return bak, fmt.Errorf("write temp file: %w", err)
+		return bak, cleaned, fmt.Errorf("write temp file: %w", err)
 	}
 	_ = tmp.Chmod(0o644)
 	if err := tmp.Close(); err != nil {
-		return bak, err
+		return bak, cleaned, err
 	}
 	if err := os.Rename(tmpName, dest); err != nil {
-		return bak, fmt.Errorf("replace %s: %w", dest, err)
+		return bak, cleaned, fmt.Errorf("replace %s: %w", dest, err)
 	}
-	return bak, nil
+	return bak, cleaned, nil
 }

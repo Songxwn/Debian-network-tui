@@ -28,7 +28,8 @@ All UI text is English so it works on minimal installs without CJK fonts.
 - IPv4: `dhcp` / `static` / `manual` / disabled; picking `static` auto-fills `255.255.255.0` when the netmask is empty
 - IPv6: `disabled` / `dhcp` / `static` / `auto` (`manual` + `accept_ra 1`)
 - DNS via dedicated editor for `/etc/resolv.conf` (nameservers + search)
-- One-click overwrite of `/etc/resolv.conf` from a local file next to the binary
+- One-click overwrite of `/etc/resolv.conf` from a local file next to the binary; BOM, CR, tabs, non-ASCII and stray characters are removed automatically
+- On startup, checks `ifenslave` / `vlan` / `net-tools` and auto-installs missing ones from local `.deb` files or `apt-get`
 - One-shot setup: DNS overwrite + clear/apply apt + bond/vlan debs + SSH (with live log)
 - `auto` and `allow-hotplug` toggles
 - Activate / deactivate via `ifup` / `ifdown`
@@ -50,8 +51,8 @@ Get binaries and the setup ISO from [GitHub Releases](https://github.com/Songxwn
 
 ```bash
 # amd64 tarball
-tar -xzf debian-network-tui-v0.3.21-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.21-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.22-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.22-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -64,7 +65,7 @@ Each release also publishes `debian-network-tui-<version>.iso` containing:
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.21.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.22.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # Edit /root/dntui-setup/root.pub and add ifenslave_*.deb + vlan_*.deb + net-tools_*.deb, then:

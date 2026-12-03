@@ -61,6 +61,8 @@ type downActivation struct {
 type Options struct {
 	// AutoRestartNetworking restarts the networking service after a connection save.
 	AutoRestartNetworking bool
+	// StartupNotice is displayed once in the status line on startup.
+	StartupNotice string
 }
 
 // Model is the root Bubble Tea model.
@@ -181,6 +183,7 @@ func New(cfgPath string, opts Options) Model {
 		cfgPath: cfgPath,
 		opts:    opts,
 		screen:  screenMenu,
+		status:  opts.StartupNotice,
 	}
 	m.reload()
 	return m

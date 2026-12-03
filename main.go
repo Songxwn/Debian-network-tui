@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -21,8 +22,17 @@ func main() {
 		return
 	}
 
+	startupNotice := ""
 	if err := requireRoot(); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: %v\nRun as root: sudo debian-network-tui\n\n", err)
+	} else if missing := packages.MissingRequiredPackages(); len(missing) > 0 {
+		fmt.Fprintf(os.Stderr, "Missing packages: %s — installing...\n", strings.Join(missing, ", "))
+		if _, _, ierr := packages.AutoInstallRequired(); ierr != nil {
+			startupNotice = "Package auto-install failed: " + ierr.Error()
+			fmt.Fprintf(os.Stderr, "Warning: package auto-install failed: %v\n", ierr)
+		} else {
+			startupNotice = "Auto-installed required packages: " + strings.Join(missing, ", ")
+		}
 	}
 
 	cfgPath := "/etc/network/interfaces"
@@ -30,7 +40,10 @@ func main() {
 		cfgPath = v
 	}
 
-	opts := tui.Options{AutoRestartNetworking: appconf.DefaultAutoRestartNetworking}
+	opts := tui.Options{
+		AutoRestartNetworking: appconf.DefaultAutoRestartNetworking,
+		StartupNotice:         startupNotice,
+	}
 	if dir, err := packages.SelfDir(); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
 	} else if cfg, err := appconf.Load(dir); err != nil {

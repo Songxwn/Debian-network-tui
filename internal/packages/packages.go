@@ -1,12 +1,14 @@
 package packages
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // DebFindResult holds discovered local .deb packages beside the binary.
@@ -118,6 +120,91 @@ func (r DebFindResult) MissingRequired() []string {
 		miss = append(miss, "net-tools_*.deb")
 	}
 	return miss
+}
+
+// RequiredPackages are the Debian packages used by the bond/VLAN features.
+var RequiredPackages = []string{"ifenslave", "vlan", "net-tools"}
+
+// PackageInstalled reports whether a dpkg package is fully installed.
+func PackageInstalled(name string) bool {
+	out, err := exec.Command("dpkg-query", "-W", "-f=${Status}", name).CombinedOutput()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(out), "install ok installed")
+}
+
+// MissingRequiredPackages returns required package names that are not installed.
+func MissingRequiredPackages() []string {
+	var missing []string
+	for _, name := range RequiredPackages {
+		if !PackageInstalled(name) {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+// AutoInstallRequired installs missing required packages. It prefers local
+// .deb files next to the binary when the complete set is present, otherwise it
+// falls back to apt-get. The returned missing slice lists packages that were
+// absent before installation.
+func AutoInstallRequired() (missing []string, detail string, err error) {
+	missing = MissingRequiredPackages()
+	if len(missing) == 0 {
+		return nil, "", nil
+	}
+
+	var notes []string
+	if dir, derr := SelfDir(); derr == nil {
+		found, ferr := FindBondVLANDebs(dir)
+		if ferr == nil && len(found.MissingRequired()) == 0 {
+			msg, ierr := InstallLocalDebs(found.Found())
+			if ierr == nil {
+				notes = append(notes, "installed from local .deb")
+				if msg != "" {
+					notes = append(notes, msg)
+				}
+				return missing, strings.Join(notes, "\n"), nil
+			}
+			notes = append(notes, "local .deb install failed: "+ierr.Error())
+		}
+	}
+
+	apt, aerr := exec.LookPath("apt-get")
+	if aerr != nil {
+		apt, aerr = exec.LookPath("apt")
+	}
+	if aerr != nil {
+		notes = append(notes, "apt-get/apt not found")
+		return missing, strings.Join(notes, "\n"), fmt.Errorf("apt-get/apt not found")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	defer cancel()
+	args := append([]string{"install", "-y", "--no-install-recommends"}, missing...)
+	cmd := exec.CommandContext(ctx, apt, args...)
+	cmd.Env = append(os.Environ(),
+		"DEBIAN_FRONTEND=noninteractive",
+		"NEEDRESTART_MODE=a",
+	)
+	out, e := cmd.CombinedOutput()
+	msg := strings.TrimSpace(string(out))
+	if e != nil {
+		if ctx.Err() != nil {
+			e = fmt.Errorf("timed out after 180s")
+		}
+		notes = append(notes, "apt-get install failed: "+e.Error())
+		if msg != "" {
+			notes = append(notes, msg)
+		}
+		return missing, strings.Join(notes, "\n"), fmt.Errorf("install %s: %w", strings.Join(missing, ", "), e)
+	}
+	notes = append(notes, "apt-get install "+strings.Join(missing, " "))
+	if msg != "" {
+		notes = append(notes, msg)
+	}
+	return missing, strings.Join(notes, "\n"), nil
 }
 
 // InstallBondVLANFromSelfDir finds and installs ifenslave/vlan/net-tools debs next to the binary.
