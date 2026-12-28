@@ -56,8 +56,8 @@
 
 ```bash
 # amd64 示例（版本号按 Release 实际修改）
-tar -xzf debian-network-tui-v0.3.23-linux-amd64.tar.gz
-sudo install -m 755 debian-network-tui-v0.3.23-linux-amd64 /usr/local/bin/debian-network-tui
+tar -xzf debian-network-tui-v0.3.24-linux-amd64.tar.gz
+sudo install -m 755 debian-network-tui-v0.3.24-linux-amd64 /usr/local/bin/debian-network-tui
 ```
 
 ### Setup ISO
@@ -70,7 +70,7 @@ sudo install -m 755 debian-network-tui-v0.3.23-linux-amd64 /usr/local/bin/debian
 
 ```bash
 mkdir -p /mnt/dntui /root/dntui-setup
-mount -o loop debian-network-tui-v0.3.23.iso /mnt/dntui
+mount -o loop debian-network-tui-v0.3.24.iso /mnt/dntui
 cp -a /mnt/dntui/. /root/dntui-setup/
 umount /mnt/dntui
 # 编辑 /root/dntui-setup/root.pub，并放入 ifenslave_*.deb + vlan_*.deb + net-tools_*.deb，然后：

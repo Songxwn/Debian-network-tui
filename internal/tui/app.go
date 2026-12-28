@@ -533,6 +533,24 @@ func (m Model) updateEditList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// newBondConnection builds the stub used by the Add Bond form. Bond mode is
+// left unset so the form's default (bondModes[0], active-backup) applies.
+func newBondConnection() *interfaces.Connection {
+	return &interfaces.Connection{
+		Name: "bond0",
+		Auto: true,
+		IPv4: &interfaces.Iface{
+			Name:   "bond0",
+			Family: interfaces.FamilyInet,
+			Method: interfaces.MethodManual,
+			Options: []interfaces.Option{
+				{Key: "bond-miimon", Value: "100"},
+				{Key: "bond-slaves", Value: ""},
+			},
+		},
+	}
+}
+
 // downActivationPlan stages auto-start config for DOWN plain ethernet NICs.
 // Loopback, interfaces already up, bond/VLAN/bridge devices, bond slaves and
 // connections that already auto-start are skipped.
@@ -647,21 +665,7 @@ func (m Model) updateAddType(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			c := interfaces.NewConnection("")
 			return m, m.startEditForm(c, true, interfaces.TypeVLAN)
 		case 2:
-			c := &interfaces.Connection{
-				Name: "bond0",
-				Auto: true,
-				IPv4: &interfaces.Iface{
-					Name:   "bond0",
-					Family: interfaces.FamilyInet,
-					Method: interfaces.MethodManual,
-					Options: []interfaces.Option{
-						{Key: "bond-mode", Value: "802.3ad"},
-						{Key: "bond-miimon", Value: "100"},
-						{Key: "bond-slaves", Value: ""},
-					},
-				},
-			}
-			return m, m.startEditForm(c, true, interfaces.TypeBond)
+			return m, m.startEditForm(newBondConnection(), true, interfaces.TypeBond)
 		}
 	}
 	return m, nil

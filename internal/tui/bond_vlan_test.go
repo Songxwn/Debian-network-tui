@@ -14,7 +14,7 @@ func TestNewBondDefaultsToActiveBackup(t *testing.T) {
 	}
 
 	m := &Model{}
-	m.startEditForm(interfaces.NewConnection("bond0"), true, interfaces.TypeBond)
+	m.startEditForm(newBondConnection(), true, interfaces.TypeBond)
 	if got := bondModes[m.bondModeIdx]; got != "active-backup" {
 		t.Fatalf("new bond mode = %q, want active-backup", got)
 	}
